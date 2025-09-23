@@ -1,0 +1,9 @@
+streamlit
+replicate==2.0.0a24
+Pillow
+requests
+python-dotenv
+google-genai
+elevenlabs
+moviepy
+ffmpeg-python
