@@ -1,37 +1,99 @@
 import os, replicate, requests, tempfile
-from typing import Optional
+from typing import Optional, List
 from dotenv import load_dotenv
+
 load_dotenv()
-os.environ["REPLICATE_API_TOKEN"] = os.getenv("REPLICATE_API_TOKEN", "")
+
+def get_client():
+    """Get replicate client with proper error handling."""
+    token = os.getenv("REPLICATE_API_TOKEN")
+    if not token:
+        print("Warning: REPLICATE_API_TOKEN not found")
+        return None
+    os.environ["REPLICATE_API_TOKEN"] = token
+    return replicate
 
 def kling_text2video(
     prompt: str,
-    start_image: str,
+    start_image: Optional[str] = None,
     duration: int = 5,
     mode: str = "standard",
     negative_prompt: str = "",
     end_image: Optional[str] = None
 ) -> Optional[str]:
-    if not start_image:
-        raise ValueError("start_image is required for kling-v2.1.")
-    input_dict = {
-        "prompt": prompt,
-        "start_image": start_image,
-        "mode": mode,
-        "duration": duration,
-        "negative_prompt": negative_prompt
-    }
-    if end_image and mode == "pro":
-        input_dict["end_image"] = end_image
-    out = replicate.run("kwaivgi/kling-v2.1", input=input_dict)
-    url = str(out)
-    resp = requests.get(url, timeout=60)
-    if resp.status_code != 200:
+    """Generate video using Kling model on Replicate."""
+    client = get_client()
+    if not client:
         return None
-    tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-    tmp.write(resp.content)
-    tmp.close()
-    return tmp.name
+    
+    try:
+        input_dict = {
+            "prompt": prompt,
+            "mode": mode,
+            "duration": duration,
+            "negative_prompt": negative_prompt
+        }
+        
+        # Add images if provided - need to pass file objects properly
+        files_to_close = []
+        if start_image and os.path.exists(start_image):
+            start_file = open(start_image, "rb")
+            input_dict["start_image"] = start_file
+            files_to_close.append(start_file)
+        elif start_image:
+            input_dict["start_image"] = start_image
+            
+        if end_image and mode == "pro":
+            if os.path.exists(end_image):
+                end_file = open(end_image, "rb")
+                input_dict["end_image"] = end_file  
+                files_to_close.append(end_file)
+            else:
+                input_dict["end_image"] = end_image
+        
+        try:
+            print("Starting Kling video generation (this may take 3-4 minutes)...")
+            prediction = replicate.predictions.create(
+                model="kwaivgi/kling-v2.1",
+                input=input_dict
+            )
+        finally:
+            # Close any file handles we opened
+            for f in files_to_close:
+                f.close()
+        
+        # Wait for completion with longer timeout
+        print(f"Prediction created: {prediction.id}")
+        prediction.wait()  # This will wait until completion
+        
+        if prediction.status == "succeeded":
+            out = prediction.output
+            print("Kling video generation completed successfully")
+        else:
+            print(f"Kling video generation failed: {prediction.status}")
+            if hasattr(prediction, 'error'):
+                print(f"Error: {prediction.error}")
+            return None
+        
+        # Handle different output formats
+        if isinstance(out, list) and len(out) > 0:
+            url = str(out[0])
+        else:
+            url = str(out)
+            
+        resp = requests.get(url, timeout=300)  # 5 minutes timeout for video download
+        if resp.status_code != 200:
+            print(f"Failed to download video: {resp.status_code}")
+            return None
+            
+        tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+        tmp.write(resp.content)
+        tmp.close()
+        return tmp.name
+        
+    except Exception as e:
+        print(f"Error generating video with Kling: {e}")
+        return None
 
 def autocaption(
     video_file_input: str,
@@ -49,71 +111,131 @@ def autocaption(
     subs_position: str = "bottom75",
     highlight_color: str = "yellow",
     output_transcript: bool = True,
-    transcript_file_input: str = None
-) -> list:
-    input_dict = {
-        "video_file_input": video_file_input,
-        "font": font,
-        "color": color,
-        "kerning": kerning,
-        "opacity": opacity,
-        "MaxChars": MaxChars,
-        "fontsize": fontsize,
-        "translate": translate,
-        "output_video": output_video,
-        "stroke_color": stroke_color,
-        "stroke_width": stroke_width,
-        "right_to_left": right_to_left,
-        "subs_position": subs_position,
-        "highlight_color": highlight_color,
-        "output_transcript": output_transcript
-    }
-    if transcript_file_input:
-        input_dict["transcript_file_input"] = transcript_file_input
-    out = replicate.run(
-        "fictions-ai/autocaption:18a45ff0d95feb4449d192bbdc06b4a6df168fa33def76dfc51b78ae224b599b",
-        input=input_dict
-    )
-    result_files = []
-    for index, item in enumerate(out):
-        url = item.url()
-        resp = requests.get(url, timeout=60)
-        if resp.status_code == 200:
-            tmp = tempfile.NamedTemporaryFile(suffix=f"_{index}.mp4", delete=False)
-            tmp.write(resp.content)
-            tmp.close()
-            result_files.append(tmp.name)
-    return result_files
+    transcript_file_input: Optional[str] = None
+) -> List[str]:
+    """Add auto captions to video using Replicate."""
+    client = get_client()
+    if not client:
+        return []
+    
+    try:
+        input_dict = {
+            "video_file_input": open(video_file_input, "rb") if os.path.exists(video_file_input) else video_file_input,
+            "font": font,
+            "color": color,
+            "kerning": kerning,
+            "opacity": opacity,
+            "MaxChars": MaxChars,
+            "fontsize": fontsize,
+            "translate": translate,
+            "output_video": output_video,
+            "stroke_color": stroke_color,
+            "stroke_width": stroke_width,
+            "right_to_left": right_to_left,
+            "subs_position": subs_position,
+            "highlight_color": highlight_color,
+            "output_transcript": output_transcript
+        }
+        if transcript_file_input:
+            input_dict["transcript_file_input"] = transcript_file_input
+            
+        out = replicate.run(
+            "fictions-ai/autocaption:18a45ff0d95feb4449d192bbdc06b4a6df168fa33def76dfc51b78ae224b599b",
+            input=input_dict
+        )
+        
+        result_files = []
+        outputs = out if isinstance(out, list) else [out]
+        
+        for index, item in enumerate(outputs):
+            try:
+                if hasattr(item, 'url'):
+                    url = item.url()
+                else:
+                    url = str(item)
+                    
+                resp = requests.get(url, timeout=60)
+                if resp.status_code == 200:
+                    tmp = tempfile.NamedTemporaryFile(suffix=f"_caption_{index}.mp4", delete=False)
+                    tmp.write(resp.content)
+                    tmp.close()
+                    result_files.append(tmp.name)
+            except Exception as e:
+                print(f"Error processing captioned video {index}: {e}")
+                continue
+                
+        return result_files
+        
+    except Exception as e:
+        print(f"Error adding captions to video: {e}")
+        return []
 
 def seedream_text2image(
     prompt: str,
-    aspect_ratio: str = "4:3",
+    aspect_ratio: str = "16:9",
     size: str = "2K",
     width: int = 2048,
     height: int = 2048,
     max_images: int = 1,
     image_input: Optional[list] = None,
     sequential_image_generation: str = "disabled"
-) -> list:
-    input_dict = {
-        "prompt": prompt,
-        "aspect_ratio": aspect_ratio,
-        "size": size,
-        "width": width,
-        "height": height,
-        "max_images": max_images,
-        "sequential_image_generation": sequential_image_generation
-    }
-    if image_input:
-        input_dict["image_input"] = image_input
-    out = replicate.run("bytedance/seedream-4", input=input_dict)
-    result_files = []
-    for index, item in enumerate(out):
-        url = item.url()
-        resp = requests.get(url, timeout=60)
-        if resp.status_code == 200:
-            tmp = tempfile.NamedTemporaryFile(suffix=f"_{index}.jpg", delete=False)
-            tmp.write(resp.content)
-            tmp.close()
-            result_files.append(tmp.name)
-    return result_files
+) -> List[str]:
+    """Generate images using SeedDream model on Replicate."""
+    client = get_client()
+    if not client:
+        return []
+    
+    try:
+        input_dict = {
+            "prompt": prompt,
+            "aspect_ratio": aspect_ratio,
+            "size": size,
+            "width": width,
+            "height": height,
+            "max_images": max_images,
+            "sequential_image_generation": sequential_image_generation
+        }
+        if image_input:
+            input_dict["image_input"] = image_input
+            
+        print("Starting SeedDream image generation...")
+        out = replicate.run("bytedance/seedream-4", input=input_dict)
+        result_files = []
+        
+        # Handle different output formats
+        if isinstance(out, list):
+            outputs = out
+        else:
+            outputs = [out]
+            
+        for index, item in enumerate(outputs):
+            try:
+                # Handle different response formats from Replicate
+                if hasattr(item, 'url') and callable(getattr(item, 'url')):
+                    url = item.url()
+                elif hasattr(item, 'url') and not callable(getattr(item, 'url')):
+                    url = item.url
+                elif isinstance(item, str):
+                    url = item
+                else:
+                    url = str(item)
+                    
+                print(f"Downloading image {index} from: {url}")
+                resp = requests.get(url, timeout=60)
+                if resp.status_code == 200:
+                    tmp = tempfile.NamedTemporaryFile(suffix=f"_{index}.jpg", delete=False)
+                    tmp.write(resp.content)
+                    tmp.close()
+                    result_files.append(tmp.name)
+                    print(f"Successfully saved image {index}: {tmp.name}")
+                else:
+                    print(f"Failed to download image {index}: HTTP {resp.status_code}")
+            except Exception as e:
+                print(f"Error processing image {index}: {e}")
+                continue
+                
+        return result_files
+        
+    except Exception as e:
+        print(f"Error generating images with SeedDream: {e}")
+        return []

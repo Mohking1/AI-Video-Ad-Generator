@@ -1,5 +1,5 @@
 streamlit
-replicate==2.0.0a24
+replicate
 Pillow
 requests
 python-dotenv
@@ -7,3 +7,4 @@ google-genai
 elevenlabs
 moviepy
 ffmpeg-python
+python-multipart
