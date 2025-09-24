@@ -64,8 +64,9 @@ class TextOverlayShot:
                 cmd.extend(['-i', audio_path])
             
             # Add text overlay filter
+            font_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'font', 'ARIAL.TTF')
             cmd.extend([
-                '-vf', f"drawtext=text='{safe_text}':fontsize=60:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0,5)':box=1:boxcolor=black@0.7:boxborderw=10",
+                '-vf', f"drawtext=text='{safe_text}':fontsize=60:fontcolor=white:fontfile='{font_path}':x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0,5)':box=1:boxcolor=black@0.7:boxborderw=10",
                 '-c:v', 'libx264',
                 '-c:a', 'aac' if audio_path else '-an',
                 '-t', '5',

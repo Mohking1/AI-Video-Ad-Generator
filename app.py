@@ -1,11 +1,10 @@
 import streamlit as st
 import os
 from dotenv import load_dotenv
-try:
-    from moviepy import VideoFileClip, concatenate_videoclips
-except ImportError:
-    # Fallback for different MoviePy versions
-    from moviepy import VideoFileClip, concatenate_videoclips
+
+from moviepy import VideoFileClip, concatenate_videoclips
+from moviepy import vfx
+
 from pipeline import Coordinator, ProductInfo, CharacterInfo
 import tempfile
 import traceback
@@ -118,7 +117,8 @@ if submitted and product_type and character:
                                 clip = clip.subclip(0, 5)
                             elif clip.duration < 5:
                                 # Loop the clip if it's shorter than 5 seconds
-                                clip = clip.loop(duration=5)
+                                n_loops = int(5 / clip.duration) + 1
+                                clip = clip.fx(vfx.loop, n=n_loops).subclip(0, 5)
                             clips.append(clip)
                             st.success(f"✅ Shot {idx} completed")
                         except Exception as e:

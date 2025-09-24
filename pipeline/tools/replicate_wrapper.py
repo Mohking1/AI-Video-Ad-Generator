@@ -51,46 +51,65 @@ def kling_text2video(
             else:
                 input_dict["end_image"] = end_image
         
+        from replicate import Client
         try:
             print("Starting Kling video generation (this may take 3-4 minutes)...")
-            prediction = replicate.predictions.create(
-                model="kwaivgi/kling-v2.1",
-                input=input_dict
-            )
+            out = replicate.run("kwaivgi/kling-v2.1", input=input_dict, timeout=300)
+            print("Kling video generation completed successfully")
         finally:
             # Close any file handles we opened
             for f in files_to_close:
                 f.close()
-        
-        # Wait for completion with longer timeout
-        print(f"Prediction created: {prediction.id}")
-        prediction.wait()  # This will wait until completion
-        
-        if prediction.status == "succeeded":
-            out = prediction.output
-            print("Kling video generation completed successfully")
-        else:
-            print(f"Kling video generation failed: {prediction.status}")
-            if hasattr(prediction, 'error'):
-                print(f"Error: {prediction.error}")
+
+        # Handle the output properly - Replicate returns a list of FileOutput objects
+        try:
+            # Get the first video file from the output list
+            if isinstance(out, list) and len(out) > 0:
+                video_output = out[0]  # Get first video
+            else:
+                video_output = out
+
+            # Create temporary file to save the video
+            tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+
+            # Download the video content using the url() method
+            if hasattr(video_output, 'url') and callable(getattr(video_output, 'url')):
+                # Use the url() method to get download URL
+                video_url = video_output.url()
+                print(f"Downloading video from: {video_url}")
+                resp = requests.get(video_url, timeout=300)
+                if resp.status_code == 200:
+                    tmp.write(resp.content)
+                    print("Video downloaded successfully")
+                else:
+                    print(f"Failed to download video: {resp.status_code}")
+                    tmp.close()
+                    return None
+            elif hasattr(video_output, 'read'):
+                # It's a file-like object, read the content directly
+                content = video_output.read()
+                tmp.write(content)
+                print("Video content read successfully")
+            else:
+                # Fallback: treat as URL string
+                video_url = str(video_output)
+                print(f"Downloading video from URL: {video_url}")
+                resp = requests.get(video_url, timeout=300)
+                if resp.status_code == 200:
+                    tmp.write(resp.content)
+                else:
+                    print(f"Failed to download video: {resp.status_code}")
+                    tmp.close()
+                    return None
+
+            tmp.close()
+            print(f"Video saved to: {tmp.name}")
+            return tmp.name
+
+        except Exception as e:
+            print(f"Error processing video output: {e}")
             return None
-        
-        # Handle different output formats
-        if isinstance(out, list) and len(out) > 0:
-            url = str(out[0])
-        else:
-            url = str(out)
-            
-        resp = requests.get(url, timeout=300)  # 5 minutes timeout for video download
-        if resp.status_code != 200:
-            print(f"Failed to download video: {resp.status_code}")
-            return None
-            
-        tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-        tmp.write(resp.content)
-        tmp.close()
-        return tmp.name
-        
+
     except Exception as e:
         print(f"Error generating video with Kling: {e}")
         return None
