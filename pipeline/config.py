@@ -1,7 +1,7 @@
 from __future__ import annotations
 from enum import Enum
 from dataclasses import dataclass, field
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 class ShotType(Enum):
     LIP_SYNC_AVATAR = "lip_sync_avatar"

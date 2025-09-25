@@ -3,7 +3,6 @@ from ..tools import replicate_wrapper as rep, elevenlabs
 from ..config import ShotConfig, ProductInfo, CharacterInfo
 import tempfile
 import subprocess
-import os
 
 
 class ProductNarrationShot:

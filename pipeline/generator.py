@@ -20,9 +20,7 @@ class PipelineGenerator:
     """
 
     def __init__(self):
-        # Import Coordinator lazily to avoid importing heavy or unavailable
-        # dependencies (e.g., google.genai) at module import time. This lets
-        # tooling import the package without having external SDKs installed.
+        # Import Coordinator lazily to avoid circular dependency
         from .coordinator import Coordinator
         self.coordinator = Coordinator()
         # factory mapping by ShotType value

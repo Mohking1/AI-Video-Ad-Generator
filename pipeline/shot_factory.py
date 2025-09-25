@@ -1,6 +1,4 @@
 from __future__ import annotations
-from typing import Optional
-from .config import ShotConfig, ProductInfo, CharacterInfo
 from .shot_types.lip_sync import LipSyncShot as _Lip
 from .shot_types.product_narration import ProductNarrationShot as _Prod
 from .shot_types.text_overlay import TextOverlayShot as _Text

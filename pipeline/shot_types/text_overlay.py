@@ -9,8 +9,7 @@ import os
 class TextOverlayShot:
     """Generates a text-overlay video segment.
 
-    Creates a background video and overlays text using FFmpeg for better control
-    and reliability than the autocaption API approach.
+    Creates a background video and overlays text using FFmpeg for better control.
     """
 
     def __call__(self, cfg: ShotConfig, product: ProductInfo, character: CharacterInfo) -> Optional[str]:
