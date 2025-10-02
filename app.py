@@ -24,7 +24,7 @@ if missing_vars:
     st.stop()
 
 # Optional API keys warnings
-optional_vars = ["ELEVENLABS_API_KEY", "LIPSYNC_API_KEY"]
+optional_vars = ["ELEVENLABS_API_KEY", "SYNC_API_KEY"]
 missing_optional = [var for var in optional_vars if not os.getenv(var)]
 if missing_optional:
     st.warning(f"Optional API keys not found: {', '.join(missing_optional)}. Some features may not work.")
@@ -56,15 +56,50 @@ with st.form("config"):
         help="Describe the person who will appear in the video"
     )
     
+    # Optional image uploads
+    col1, col2 = st.columns(2)
+    with col1:
+        character_image = st.file_uploader(
+            "Character Image (Optional)", 
+            type=["jpg", "jpeg", "png"],
+            help="Upload an image of the character for more accurate generation"
+        )
+    with col2:
+        product_image = st.file_uploader(
+            "Product Image (Optional)", 
+            type=["jpg", "jpeg", "png"],
+            help="Upload an image of the product for more accurate generation"
+        )
+    
     submitted = st.form_submit_button("🎬 Generate Video Ad", type="primary")
 
 if submitted and product_type and character:
+    character_image_path = None
+    product_image_path = None
     try:
+        # Handle uploaded images
+        if character_image:
+            # Save character image to temp file
+            import tempfile
+            char_temp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+            char_temp.write(character_image.read())
+            char_temp.close()
+            character_image_path = char_temp.name
+            st.success("✅ Character image uploaded")
+        
+        if product_image:
+            # Save product image to temp file
+            prod_temp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+            prod_temp.write(product_image.read())
+            prod_temp.close()
+            product_image_path = prod_temp.name
+            st.success("✅ Product image uploaded")
+        
         # Initialize coordinator and create product/character info
         with st.spinner("Initializing AI coordinator..."):
             coord = Coordinator()
-            product = ProductInfo(product_type, brand, audience)
-            char = CharacterInfo(character)
+            product = ProductInfo(product_type, brand, audience, product_image_path)
+            char = CharacterInfo(character, character_image_path=character_image_path)
 
         # Generate storyboard
         with st.spinner("🎯 Creating storyboard..."):
@@ -111,12 +146,24 @@ if submitted and product_type and character:
                         try:
                             clip = VideoFileClip(path)
                             
-                            # Validate clip has valid duration and audio
+                            # Validate clip has valid duration
                             if clip.duration <= 0:
                                 st.error(f"❌ Invalid clip duration for shot {idx}: {clip.duration}")
                                 failed_shots.append(idx)
                                 clip.close()
                                 continue
+                            
+                            # Validate audio if present
+                            if clip.audio is not None:
+                                try:
+                                    # Try to get a frame from the audio to validate it's not corrupted
+                                    test_frame = clip.audio.get_frame(0)
+                                    if test_frame is None or len(test_frame) == 0:
+                                        st.warning(f"⚠️ Audio validation failed for shot {idx}, removing audio")
+                                        clip = clip.without_audio()
+                                except Exception as audio_e:
+                                    st.warning(f"⚠️ Audio issue detected for shot {idx}: {audio_e}, removing audio")
+                                    clip = clip.without_audio()
                             
                             # Ensure clip is exactly 5 seconds
                             if clip.duration > 5:
@@ -126,7 +173,7 @@ if submitted and product_type and character:
                                 n_loops = int(5 / clip.duration) + 1
                                 clip = vfx.Loop(n=n_loops).apply(clip).subclipped(0, 5)
                             
-                            # Validate the final clip
+                            # Final validation
                             if clip.duration != 5:
                                 st.error(f"❌ Failed to create 5-second clip for shot {idx}")
                                 failed_shots.append(idx)
@@ -138,7 +185,7 @@ if submitted and product_type and character:
                         except Exception as e:
                             st.error(f"❌ Error processing video file for shot {idx}: {e}")
                             failed_shots.append(idx)
-                            continue  # Continue with next shot
+                            continue
                     else:
                         st.error(f"❌ Shot {idx} failed to generate")
                         failed_shots.append(idx)
@@ -169,14 +216,32 @@ if submitted and product_type and character:
                         # Create temporary file for the video
                         output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
                         
-                        # Write video file
-                        single_clip.write_videofile(
-                            output_path, 
-                            codec="libx264", 
-                            audio_codec="aac", 
-                            logger=None,
-                            fps=24
-                        )
+                        # Write video file with robust settings
+                        try:
+                            single_clip.write_videofile(
+                                output_path, 
+                                codec="libx264", 
+                                audio_codec="aac",
+                                logger=None,
+                                fps=24,
+                                threads=1,  # Use single thread to avoid issues
+                                preset="medium"  # Balanced quality/speed
+                            )
+                        except Exception as write_e:
+                            st.warning(f"⚠️ Standard write failed: {write_e}, trying fallback...")
+                            # Fallback: try without audio if audio is causing issues
+                            if single_clip.audio is not None:
+                                single_clip_no_audio = single_clip.without_audio()
+                                single_clip_no_audio.write_videofile(
+                                    output_path,
+                                    codec="libx264",
+                                    logger=None,
+                                    fps=24,
+                                    threads=1
+                                )
+                                single_clip_no_audio.close()
+                            else:
+                                raise write_e
                         
                         # Display the video
                         st.success("🎬 Video generation completed!")
@@ -204,20 +269,39 @@ if submitted and product_type and character:
                         final_video = concatenate_videoclips(clips, method="compose")
                         
                         # Validate combined video
-                        if final_video.duration != 5 * len(clips):
-                            st.warning(f"⚠️ Combined video duration is {final_video.duration}s, expected {5 * len(clips)}s")
+                        expected_duration = 5 * len(clips)
+                        if abs(final_video.duration - expected_duration) > 0.1:  # Allow small tolerance
+                            st.warning(f"⚠️ Combined video duration is {final_video.duration:.1f}s, expected {expected_duration}s")
                         
                         # Create temporary file for the final video
                         output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
                         
-                        # Write video file
-                        final_video.write_videofile(
-                            output_path, 
-                            codec="libx264", 
-                            audio_codec="aac", 
-                            logger=None,
-                            fps=24
-                        )
+                        # Write video file with robust settings
+                        try:
+                            final_video.write_videofile(
+                                output_path, 
+                                codec="libx264", 
+                                audio_codec="aac",
+                                logger=None,
+                                fps=24,
+                                threads=1,  # Use single thread to avoid issues
+                                preset="medium"  # Balanced quality/speed
+                            )
+                        except Exception as write_e:
+                            st.warning(f"⚠️ Standard write failed: {write_e}, trying fallback...")
+                            # Fallback: try without audio if audio is causing issues
+                            if final_video.audio is not None:
+                                final_video_no_audio = final_video.without_audio()
+                                final_video_no_audio.write_videofile(
+                                    output_path,
+                                    codec="libx264",
+                                    logger=None,
+                                    fps=24,
+                                    threads=1
+                                )
+                                final_video_no_audio.close()
+                            else:
+                                raise write_e
                         
                         # Display the video
                         st.success("🎬 Video generation completed!")
@@ -246,6 +330,19 @@ if submitted and product_type and character:
     except Exception as e:
         st.error(f"❌ An error occurred: {e}")
         traceback.print_exc()
+        
+    finally:
+        # Clean up uploaded images
+        if character_image_path and os.path.exists(character_image_path):
+            try:
+                os.remove(character_image_path)
+            except OSError:
+                pass
+        if product_image_path and os.path.exists(product_image_path):
+            try:
+                os.remove(product_image_path)
+            except OSError:
+                pass
         
 elif submitted:
     if not product_type:

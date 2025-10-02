@@ -21,18 +21,24 @@ class UgcPipShot:
             
         print(f"Generating UGC PiP shot: {cfg.content[:50]}...")
         
-        # First generate base product image
+        # First generate base product image or use provided
         visual_desc = cfg.visual_settings.get('description', '')
-        product_image_prompt = f"Product showcase of {product.product_type}, {visual_desc}, clean studio background, product-centric framing, professional commercial photography"
-        
-        print("Generating base product image...")
-        product_images = rep.seedream_text2image(product_image_prompt, aspect_ratio="16:9", max_images=1)
-        if not product_images:
-            print("Failed to generate base product image")
-            return None
+        if product.product_image_path and os.path.exists(product.product_image_path):
+            product_image = product.product_image_path
+            print(f"Using provided product image: {product_image}")
+            should_cleanup_product_image = False
+        else:
+            product_image_prompt = f"Product showcase of {product.product_type}, {visual_desc}, clean studio background, product-centric framing, professional commercial photography"
             
-        product_image = product_images[0]
-        print(f"Generated product image: {product_image}")
+            print("Generating base product image...")
+            product_images = rep.seedream_text2image(product_image_prompt, aspect_ratio="16:9", max_images=1)
+            if not product_images:
+                print("Failed to generate base product image")
+                return None
+                
+            product_image = product_images[0]
+            print(f"Generated product image: {product_image}")
+            should_cleanup_product_image = True
         
         # Generate base product video from image
         video_prompt = "slow elegant motion, gentle camera movement, product showcase style, professional commercial"
@@ -80,10 +86,11 @@ class UgcPipShot:
             if result.returncode == 0:
                 print(f"Successfully created UGC PiP video: {output_path}")
                 # Clean up intermediate temp files
-                try:
-                    os.remove(product_image)
-                except OSError:
-                    pass
+                if should_cleanup_product_image:
+                    try:
+                        os.remove(product_image)
+                    except OSError:
+                        pass
                 try:
                     os.remove(base_video)
                 except OSError:
@@ -97,10 +104,11 @@ class UgcPipShot:
                 print(f"FFmpeg PiP composition error: {result.stderr}")
                 print("Returning base video without PiP overlay")
                 # Clean up intermediate temp files
-                try:
-                    os.remove(product_image)
-                except OSError:
-                    pass
+                if should_cleanup_product_image:
+                    try:
+                        os.remove(product_image)
+                    except OSError:
+                        pass
                 try:
                     os.remove(pip_video)
                 except OSError:
@@ -111,10 +119,11 @@ class UgcPipShot:
             print(f"Error compositing PiP video: {e}")
             print("Returning base video without PiP overlay")
             # Clean up intermediate temp files
-            try:
-                os.remove(product_image)
-            except OSError:
-                pass
+            if should_cleanup_product_image:
+                try:
+                    os.remove(product_image)
+                except OSError:
+                    pass
             try:
                 os.remove(pip_video)
             except OSError:

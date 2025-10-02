@@ -1,7 +1,7 @@
 from __future__ import annotations
 from enum import Enum
 from dataclasses import dataclass, field
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 class ShotType(Enum):
     LIP_SYNC_AVATAR = "lip_sync_avatar"
@@ -23,8 +23,10 @@ class ProductInfo:
     product_type: str
     brand_message: str = ""
     target_audience: str = "Indian consumers"
+    product_image_path: Optional[str] = None
 
 @dataclass
 class CharacterInfo:
     description: str
     voice_style: str = "professional"
+    character_image_path: Optional[str] = None

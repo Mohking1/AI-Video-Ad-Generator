@@ -21,17 +21,35 @@ class LipSyncShot:
             
         print(f"Generating lip sync shot: {cfg.content[:50]}...")
         
-        # Generate video of the character
-        visual_desc = cfg.visual_settings.get('description', '')
-        prompt = f"{character.description}, professional talking head video, close-up, {visual_desc}, studio lighting, high quality, speaking animation"
+        # Generate or use character image for lip sync
+        if character.character_image_path and os.path.exists(character.character_image_path):
+            start_image = character.character_image_path
+            print(f"Using provided character image: {start_image}")
+            should_cleanup_image = False
+        else:
+            # Generate character image for lip sync
+            visual_desc = cfg.visual_settings.get('description', '')
+            image_prompt = f"{character.description}, professional headshot, close-up face, neutral expression ready to speak, {visual_desc}, studio lighting, high quality portrait"
+            
+            print("Generating character image for lip sync...")
+            char_images = rep.seedream_text2image(image_prompt, aspect_ratio="16:9", max_images=1)
+            if not char_images:
+                print("Failed to generate character image")
+                return None
+                
+            start_image = char_images[0]
+            print(f"Generated character image: {start_image}")
+            should_cleanup_image = True
+        
+        # Generate video of the character talking
+        video_prompt = f"{character.description}, professional talking head video, close-up, speaking naturally, mouth moving, studio lighting, high quality, realistic lip movements"
         
         print("Generating character video...")
-        videos = rep.kling_text2video(prompt, duration=5)  # Generate a 5-second video
-        if not videos:
+        video_path = rep.kling_text2video(video_prompt, start_image=start_image, duration=5)  # Generate a 5-second video
+        if not video_path:
             print("Failed to generate character video")
             return None
             
-        video_path = videos[0]
         print(f"Generated video: {video_path}")
         
         # Generate TTS audio
@@ -104,6 +122,11 @@ class LipSyncShot:
                             result = tmp.name
                             print(f"Lip sync completed: {result}")
                             # Clean up intermediate temp files
+                            if should_cleanup_image:
+                                try:
+                                    os.remove(start_image)
+                                except OSError:
+                                    pass
                             try:
                                 os.remove(video_path)
                             except OSError:
@@ -127,6 +150,11 @@ class LipSyncShot:
             print(f"Error during lip sync: {e}")
             
         # Clean up intermediate temp files on failure
+        if should_cleanup_image:
+            try:
+                os.remove(start_image)
+            except OSError:
+                pass
         try:
             os.remove(video_path)
         except OSError:

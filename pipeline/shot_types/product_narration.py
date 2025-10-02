@@ -16,18 +16,24 @@ class ProductNarrationShot:
             
         print(f"Generating product narration shot: {cfg.content[:50]}...")
         
-        # First generate a starting image using SeedDream
+        # First generate a starting image using SeedDream or use provided product image
         visual_desc = cfg.visual_settings.get('description', '')
-        image_prompt = f"{product.product_type} product showcase, {visual_desc}, professional studio lighting, clean background, commercial photography style"
-        
-        print("Generating starting image for product video...")
-        start_images = rep.seedream_text2image(image_prompt, aspect_ratio="16:9", max_images=1)
-        if not start_images:
-            print("Failed to generate starting image")
-            return None
-        
-        start_image = start_images[0]
-        print(f"Generated starting image: {start_image}")
+        if product.product_image_path and os.path.exists(product.product_image_path):
+            start_image = product.product_image_path
+            print(f"Using provided product image: {start_image}")
+            should_cleanup_image = False
+        else:
+            image_prompt = f"{product.product_type} product showcase, {visual_desc}, professional studio lighting, clean background, commercial photography style"
+            
+            print("Generating starting image for product video...")
+            start_images = rep.seedream_text2image(image_prompt, aspect_ratio="16:9", max_images=1)
+            if not start_images:
+                print("Failed to generate starting image")
+                return None
+            
+            start_image = start_images[0]
+            print(f"Generated starting image: {start_image}")
+            should_cleanup_image = True
         
         # Now generate video from the starting image
         video_prompt = f"gentle camera movement, subtle zoom, professional commercial style, product demonstration, smooth motion"
@@ -71,10 +77,11 @@ class ProductNarrationShot:
             if result.returncode == 0:
                 print(f"Successfully combined video and audio: {output_path}")
                 # Clean up intermediate temp files
-                try:
-                    os.remove(start_image)
-                except OSError:
-                    pass
+                if should_cleanup_image:
+                    try:
+                        os.remove(start_image)
+                    except OSError:
+                        pass
                 try:
                     os.remove(video_path)
                 except OSError:
@@ -88,10 +95,11 @@ class ProductNarrationShot:
                 print(f"FFmpeg error: {result.stderr}")
                 print("Returning video without audio")
                 # Clean up intermediate temp files
-                try:
-                    os.remove(start_image)
-                except OSError:
-                    pass
+                if should_cleanup_image:
+                    try:
+                        os.remove(start_image)
+                    except OSError:
+                        pass
                 try:
                     os.remove(audio_path)
                 except OSError:
@@ -102,10 +110,11 @@ class ProductNarrationShot:
             print(f"Error combining video and audio: {e}")
             print("Returning video without audio")
             # Clean up intermediate temp files
-            try:
-                os.remove(start_image)
-            except OSError:
-                pass
+            if should_cleanup_image:
+                try:
+                    os.remove(start_image)
+                except OSError:
+                    pass
             try:
                 os.remove(audio_path)
             except OSError:

@@ -21,7 +21,8 @@ class AvatarInteractionShot:
         prompt = f"{character.description} using {product.product_type} naturally, {visual_desc}, hands visible, product clearly shown, professional lighting, 16:9 aspect ratio"
         
         print("Generating character-product interaction image...")
-        imgs = rep.seedream_text2image(prompt, aspect_ratio="16:9", max_images=1)
+        image_input = [character.character_image_path] if character.character_image_path and os.path.exists(character.character_image_path) else None
+        imgs = rep.seedream_text2image(prompt, aspect_ratio="16:9", max_images=1, image_input=image_input)
         if not imgs:
             print("Failed to generate interaction image")
             return None
