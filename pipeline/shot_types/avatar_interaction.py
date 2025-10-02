@@ -3,6 +3,7 @@ from ..tools import replicate_wrapper as rep, elevenlabs
 from ..config import ShotConfig, ProductInfo, CharacterInfo
 import tempfile
 import subprocess
+import os
 
 
 class AvatarInteractionShot:
@@ -48,6 +49,8 @@ class AvatarInteractionShot:
                 print("Combining video with narration...")
                 try:
                     output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
+                    # Convert output path to forward slashes for FFmpeg compatibility
+                    output_path_forward = output_path.replace('\\', '/')
                     
                     cmd = [
                         'ffmpeg', '-y',
@@ -57,25 +60,66 @@ class AvatarInteractionShot:
                         '-c:a', 'aac',
                         '-shortest',
                         '-avoid_negative_ts', 'make_zero',
-                        output_path
+                        output_path_forward
                     ]
                     
                     result = subprocess.run(cmd, capture_output=True, text=True)
                     if result.returncode == 0:
                         print(f"Successfully added narration: {output_path}")
+                        # Clean up intermediate temp files
+                        try:
+                            os.remove(start_img)
+                        except OSError:
+                            pass
+                        try:
+                            os.remove(video_path)
+                        except OSError:
+                            pass
+                        try:
+                            os.remove(audio_path)
+                        except OSError:
+                            pass
                         return output_path
                     else:
                         print(f"FFmpeg error: {result.stderr}")
                         print("Returning video without narration")
+                        # Clean up intermediate temp files
+                        try:
+                            os.remove(start_img)
+                        except OSError:
+                            pass
+                        try:
+                            os.remove(audio_path)
+                        except OSError:
+                            pass
                         return video_path
                         
                 except Exception as e:
                     print(f"Error adding narration: {e}")
                     print("Returning video without narration")
+                    # Clean up intermediate temp files
+                    try:
+                        os.remove(start_img)
+                    except OSError:
+                        pass
+                    try:
+                        os.remove(audio_path)
+                    except OSError:
+                        pass
                     return video_path
             else:
                 print("Failed to generate narration, returning video only")
+                # Clean up intermediate temp files
+                try:
+                    os.remove(start_img)
+                except OSError:
+                    pass
                 return video_path
         else:
             print("No content provided, returning video without narration")
+            # Clean up intermediate temp files
+            try:
+                os.remove(start_img)
+            except OSError:
+                pass
             return video_path

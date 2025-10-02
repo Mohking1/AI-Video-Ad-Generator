@@ -1,5 +1,5 @@
 streamlit
-replicate==2.0.0a26
+replicate==2.0.0a27
 Pillow
 requests
 python-dotenv
@@ -8,3 +8,4 @@ elevenlabs
 moviepy
 ffmpeg-python
 python-multipart
+syncsdk

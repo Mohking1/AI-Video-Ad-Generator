@@ -3,6 +3,7 @@ from ..tools import replicate_wrapper as rep, elevenlabs
 from ..config import ShotConfig, ProductInfo, CharacterInfo
 import tempfile
 import subprocess
+import os
 
 
 class ProductNarrationShot:
@@ -51,6 +52,8 @@ class ProductNarrationShot:
         print("Combining video and audio...")
         try:
             output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
+            # Convert output path to forward slashes for FFmpeg compatibility
+            output_path_forward = output_path.replace('\\', '/')
             
             # Use FFmpeg to combine video and audio, matching the shorter duration
             cmd = [
@@ -61,19 +64,50 @@ class ProductNarrationShot:
                 '-c:a', 'aac',
                 '-shortest',  # Match the shorter duration
                 '-avoid_negative_ts', 'make_zero',
-                output_path
+                output_path_forward
             ]
             
             result = subprocess.run(cmd, capture_output=True, text=True)
             if result.returncode == 0:
                 print(f"Successfully combined video and audio: {output_path}")
+                # Clean up intermediate temp files
+                try:
+                    os.remove(start_image)
+                except OSError:
+                    pass
+                try:
+                    os.remove(video_path)
+                except OSError:
+                    pass
+                try:
+                    os.remove(audio_path)
+                except OSError:
+                    pass
                 return output_path
             else:
                 print(f"FFmpeg error: {result.stderr}")
                 print("Returning video without audio")
+                # Clean up intermediate temp files
+                try:
+                    os.remove(start_image)
+                except OSError:
+                    pass
+                try:
+                    os.remove(audio_path)
+                except OSError:
+                    pass
                 return video_path
                 
         except Exception as e:
             print(f"Error combining video and audio: {e}")
             print("Returning video without audio")
+            # Clean up intermediate temp files
+            try:
+                os.remove(start_image)
+            except OSError:
+                pass
+            try:
+                os.remove(audio_path)
+            except OSError:
+                pass
             return video_path

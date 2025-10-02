@@ -105,33 +105,49 @@ if submitted and product_type and character:
                     if not factory:
                         st.error(f"Unknown shot type: {shot_name}")
                         failed_shots.append(idx)
-                        continue
-                        
+                        continue  # Continue with next shot
                     path = factory(shot, product, char)
-                    
                     if path and os.path.exists(path):
                         try:
                             clip = VideoFileClip(path)
+                            
+                            # Validate clip has valid duration and audio
+                            if clip.duration <= 0:
+                                st.error(f"❌ Invalid clip duration for shot {idx}: {clip.duration}")
+                                failed_shots.append(idx)
+                                clip.close()
+                                continue
+                            
                             # Ensure clip is exactly 5 seconds
                             if clip.duration > 5:
-                                clip = clip.subclip(0, 5)
+                                clip = clip.subclipped(0, 5)
                             elif clip.duration < 5:
                                 # Loop the clip if it's shorter than 5 seconds
                                 n_loops = int(5 / clip.duration) + 1
-                                clip = clip.fx(vfx.loop, n=n_loops).subclip(0, 5)
+                                clip = vfx.Loop(n=n_loops).apply(clip).subclipped(0, 5)
+                            
+                            # Validate the final clip
+                            if clip.duration != 5:
+                                st.error(f"❌ Failed to create 5-second clip for shot {idx}")
+                                failed_shots.append(idx)
+                                clip.close()
+                                continue
+                                
                             clips.append(clip)
                             st.success(f"✅ Shot {idx} completed")
                         except Exception as e:
                             st.error(f"❌ Error processing video file for shot {idx}: {e}")
                             failed_shots.append(idx)
+                            continue  # Continue with next shot
                     else:
                         st.error(f"❌ Shot {idx} failed to generate")
                         failed_shots.append(idx)
-                        
+                        continue  # Continue with next shot
                 except Exception as e:
                     st.error(f"❌ Error generating shot {idx}: {e}")
                     failed_shots.append(idx)
                     traceback.print_exc()
+                    continue  # Continue with next shot
 
         # Show generation summary
         if failed_shots:
@@ -140,45 +156,90 @@ if submitted and product_type and character:
         if clips:
             st.success(f"🎉 Successfully generated {len(clips)} out of {len(shots)} shots")
             
-            # Combine clips
-            with st.spinner("🎞️ Combining clips into final video..."):
-                try:
-                    final_video = concatenate_videoclips(clips, method="compose")
-                    
-                    # Create temporary file for the final video
-                    output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
-                    
-                    # Write video file
-                    final_video.write_videofile(
-                        output_path, 
-                        codec="libx264", 
-                        audio_codec="aac", 
-                        logger=None,
-                        verbose=False,
-                        fps=24
-                    )
-                    
-                    # Display the video
-                    st.success("🎬 Video generation completed!")
-                    st.video(output_path)
-                    
-                    # Download button
-                    with open(output_path, "rb") as f:
-                        st.download_button(
-                            "📥 Download MP4",
-                            f.read(),
-                            file_name=f"{product_type.replace(' ', '_')}_ad.mp4",
-                            mime="video/mp4"
+            if len(clips) == 1:
+                # Show single successful clip
+                with st.spinner("🎞️ Processing video..."):
+                    try:
+                        single_clip = clips[0]
+                        
+                        # Validate clip before writing
+                        if single_clip.duration != 5:
+                            raise ValueError(f"Clip duration is {single_clip.duration}, expected 5")
+                        
+                        # Create temporary file for the video
+                        output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
+                        
+                        # Write video file
+                        single_clip.write_videofile(
+                            output_path, 
+                            codec="libx264", 
+                            audio_codec="aac", 
+                            logger=None,
+                            fps=24
                         )
-                    
-                    # Clean up clips
-                    for clip in clips:
-                        clip.close()
-                    final_video.close()
-                    
-                except Exception as e:
-                    st.error(f"❌ Error combining videos: {e}")
-                    traceback.print_exc()
+                        
+                        # Display the video
+                        st.success("🎬 Video generation completed!")
+                        st.video(output_path)
+                        
+                        # Download button
+                        with open(output_path, "rb") as f:
+                            st.download_button(
+                                "📥 Download MP4",
+                                f.read(),
+                                file_name=f"{product_type.replace(' ', '_')}_ad.mp4",
+                                mime="video/mp4"
+                            )
+                        
+                        # Clean up
+                        single_clip.close()
+                        
+                    except Exception as e:
+                        st.error(f"❌ Error processing video: {e}")
+                        traceback.print_exc()
+            else:
+                # Combine multiple clips
+                with st.spinner("🎞️ Combining clips into final video..."):
+                    try:
+                        final_video = concatenate_videoclips(clips, method="compose")
+                        
+                        # Validate combined video
+                        if final_video.duration != 5 * len(clips):
+                            st.warning(f"⚠️ Combined video duration is {final_video.duration}s, expected {5 * len(clips)}s")
+                        
+                        # Create temporary file for the final video
+                        output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
+                        
+                        # Write video file
+                        final_video.write_videofile(
+                            output_path, 
+                            codec="libx264", 
+                            audio_codec="aac", 
+                            logger=None,
+                            fps=24
+                        )
+                        
+                        # Display the video
+                        st.success("🎬 Video generation completed!")
+                        st.video(output_path)
+                        
+                        # Download button
+                        with open(output_path, "rb") as f:
+                            st.download_button(
+                                "📥 Download MP4",
+                                f.read(),
+                                file_name=f"{product_type.replace(' ', '_')}_ad.mp4",
+                                mime="video/mp4"
+                            )
+                        
+                        # Clean up clips
+                        for clip in clips:
+                            clip.close()
+                        final_video.close()
+                        
+                    except Exception as e:
+                        st.error(f"❌ Error combining videos: {e}")
+                        traceback.print_exc()
         else:
             st.error("❌ No video clips were successfully generated. Please check your API keys and try again.")
             

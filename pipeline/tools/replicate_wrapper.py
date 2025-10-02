@@ -258,3 +258,37 @@ def seedream_text2image(
     except Exception as e:
         print(f"Error generating images with SeedDream: {e}")
         return []
+
+
+def whisper_transcribe(audio_path: str, language: str = "auto", transcription: str = "srt") -> Optional[str]:
+    """Transcribe audio using OpenAI Whisper on Replicate."""
+    client = get_client()
+    if not client:
+        return None
+    
+    try:
+        input_dict = {
+            "audio": audio_path if audio_path.startswith("http") else open(audio_path, "rb"),
+            "language": language,
+            "transcription": transcription
+        }
+        
+        print("Starting Whisper transcription...")
+        out = replicate.run(
+            "openai/whisper:8099696689d249cf8b122d833c36ac3f75505c666a395ca40ef26f68e7d3d16e",
+            input=input_dict
+        )
+        
+        if transcription == "srt":
+            # Whisper returns a dict with 'transcription' field containing SRT text
+            if isinstance(out, dict) and 'transcription' in out:
+                return out['transcription']
+            # Fallback: try to convert to string
+            return str(out)
+        else:
+            # For other formats, return as is
+            return out
+            
+    except Exception as e:
+        print(f"Error transcribing audio with Whisper: {e}")
+        return None

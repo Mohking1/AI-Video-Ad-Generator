@@ -1,13 +1,16 @@
 from typing import Optional
-from ..tools import elevenlabs, lipsync_so, replicate_wrapper as rep
+from ..tools import elevenlabs, replicate_wrapper as rep
 from ..config import ShotConfig, ProductInfo, CharacterInfo
+import os
+from sync import Sync
+from sync.common import Audio, GenerationOptions, Video
 
 
 class LipSyncShot:
     """Generates a lip-synced avatar talking head video.
 
-    Uses SeedDream (via Replicate wrapper) to generate a base image, ElevenLabs
-    to synthesize speech, and lipsync.so to produce the final talking head
+    Uses Kling (via Replicate wrapper) to generate a base video, ElevenLabs
+    to synthesize speech, and Sync SDK to produce the final talking head
     video. Returns path to an MP4 file or None on failure.
     """
 
@@ -18,18 +21,18 @@ class LipSyncShot:
             
         print(f"Generating lip sync shot: {cfg.content[:50]}...")
         
-        # Generate image of the character
+        # Generate video of the character
         visual_desc = cfg.visual_settings.get('description', '')
-        prompt = f"{character.description}, professional headshot, close-up talking head, {visual_desc}, studio lighting, high quality"
+        prompt = f"{character.description}, professional talking head video, close-up, {visual_desc}, studio lighting, high quality, speaking animation"
         
-        print("Generating character image...")
-        imgs = rep.seedream_text2image(prompt, aspect_ratio="16:9", max_images=1)
-        if not imgs:
-            print("Failed to generate character image")
+        print("Generating character video...")
+        videos = rep.kling_text2video(prompt, duration=5)  # Generate a 5-second video
+        if not videos:
+            print("Failed to generate character video")
             return None
             
-        img_path = imgs[0]
-        print(f"Generated image: {img_path}")
+        video_path = videos[0]
+        print(f"Generated video: {video_path}")
         
         # Generate TTS audio
         print("Generating speech audio...")
@@ -42,13 +45,94 @@ class LipSyncShot:
             
         print(f"Generated audio: {audio_path}")
         
-        # Generate lip-synced video
+        # Generate lip-synced video using Sync
         print("Creating lip-synced video...")
-        result = lipsync_so.lip_sync(img_path, audio_path)
         
-        if result:
-            print(f"Lip sync completed: {result}")
-        else:
-            print("Lip sync failed")
+        # Validate input files
+        if not os.path.exists(video_path):
+            print(f"Video file does not exist: {video_path}")
+            return None
+        if not os.path.exists(audio_path):
+            print(f"Audio file does not exist: {audio_path}")
+            return None
             
-        return result
+        # Check file sizes
+        video_size = os.path.getsize(video_path)
+        audio_size = os.path.getsize(audio_path)
+        print(f"Video size: {video_size} bytes, Audio size: {audio_size} bytes")
+        
+        if video_size == 0:
+            print("Video file is empty")
+            return None
+        if audio_size == 0:
+            print("Audio file is empty")
+            return None
+        
+        # Use Sync SDK for lip sync
+        try:
+            sync = Sync()
+            
+            # Open files for upload
+            video_file = open(video_path, 'rb')
+            audio_file = open(audio_path, 'rb')
+            try:
+                generation = sync.generations.create_with_files(
+                    model="lipsync-2",
+                    video=video_file,
+                    audio=audio_file,
+                )
+                
+                # Poll for completion
+                import time
+                job_id = generation.id
+                while generation.status not in ['COMPLETED', 'FAILED', 'REJECTED']:
+                    print(f"Polling lip sync status: {generation.status}")
+                    time.sleep(10)
+                    generation = sync.generations.get(job_id)
+                
+                if generation.status == 'COMPLETED':
+                    output_url = generation.output_url
+                    if output_url:
+                        # Download the result
+                        import requests
+                        import tempfile
+                        resp = requests.get(output_url)
+                        if resp.status_code == 200:
+                            tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+                            tmp.write(resp.content)
+                            tmp.close()
+                            result = tmp.name
+                            print(f"Lip sync completed: {result}")
+                            # Clean up intermediate temp files
+                            try:
+                                os.remove(video_path)
+                            except OSError:
+                                pass
+                            try:
+                                os.remove(audio_path)
+                            except OSError:
+                                pass
+                            return result
+                        else:
+                            print(f"Failed to download lip sync result: {resp.status_code}")
+                    else:
+                        print("No output URL from Sync generation")
+                else:
+                    print(f"Sync generation failed: {generation.status}, error: {generation.error}, error_code: {getattr(generation, 'error_code', None)}")
+            finally:
+                video_file.close()
+                audio_file.close()
+                
+        except Exception as e:
+            print(f"Error during lip sync: {e}")
+            
+        # Clean up intermediate temp files on failure
+        try:
+            os.remove(video_path)
+        except OSError:
+            pass
+        try:
+            os.remove(audio_path)
+        except OSError:
+            pass
+        return None

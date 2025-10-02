@@ -4,6 +4,7 @@ from .lip_sync import LipSyncShot
 from ..tools import replicate_wrapper as rep
 import tempfile
 import subprocess
+import os
 
 
 class UgcPipShot:
@@ -56,6 +57,8 @@ class UgcPipShot:
         print("Compositing PiP overlay...")
         try:
             output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
+            # Convert output path to forward slashes for FFmpeg compatibility
+            output_path_forward = output_path.replace('\\', '/')
             
             # Create PiP overlay with the avatar in the bottom-right corner
             cmd = [
@@ -69,20 +72,51 @@ class UgcPipShot:
                 '-c:v', 'libx264',
                 '-c:a', 'aac',
                 '-t', '5',
-                output_path
+                output_path_forward
             ]
             
             result = subprocess.run(cmd, capture_output=True, text=True)
             
             if result.returncode == 0:
                 print(f"Successfully created UGC PiP video: {output_path}")
+                # Clean up intermediate temp files
+                try:
+                    os.remove(product_image)
+                except OSError:
+                    pass
+                try:
+                    os.remove(base_video)
+                except OSError:
+                    pass
+                try:
+                    os.remove(pip_video)
+                except OSError:
+                    pass
                 return output_path
             else:
                 print(f"FFmpeg PiP composition error: {result.stderr}")
                 print("Returning base video without PiP overlay")
+                # Clean up intermediate temp files
+                try:
+                    os.remove(product_image)
+                except OSError:
+                    pass
+                try:
+                    os.remove(pip_video)
+                except OSError:
+                    pass
                 return base_video
                 
         except Exception as e:
             print(f"Error compositing PiP video: {e}")
             print("Returning base video without PiP overlay")
+            # Clean up intermediate temp files
+            try:
+                os.remove(product_image)
+            except OSError:
+                pass
+            try:
+                os.remove(pip_video)
+            except OSError:
+                pass
             return base_video
