@@ -1,9 +1,11 @@
 from typing import Optional
 from ..tools import elevenlabs, replicate_wrapper as rep
+from ..tools.audio_utils import validate_and_adjust_audio
 from ..config import ShotConfig, ProductInfo, CharacterInfo
 import os
 from sync import Sync
 from sync.common import Audio, GenerationOptions, Video
+from google import genai
 
 
 class LipSyncShot:
@@ -28,11 +30,31 @@ class LipSyncShot:
             should_cleanup_image = False
         else:
             # Generate character image for lip sync
-            visual_desc = cfg.visual_settings.get('description', '')
-            image_prompt = f"{character.description}, professional headshot, close-up face, neutral expression ready to speak, {visual_desc}, studio lighting, high quality portrait"
+            aspect_ratio = cfg.aspect_ratio  # Use the aspect ratio from config
             
-            print("Generating character image for lip sync...")
-            char_images = rep.seedream_text2image(image_prompt, aspect_ratio="16:9", max_images=1)
+            # Use enhanced image prompt if available, otherwise build from description
+            image_prompt = cfg.visual_settings.get('image_prompt')
+            
+            if not image_prompt or not image_prompt.strip():
+                # Fallback to building prompt from description
+                print("Using default image prompt construction...")
+                visual_desc = cfg.visual_settings.get('description', '')
+                
+                # Adjust prompt based on aspect ratio
+                if aspect_ratio == "9:16":
+                    framing_hint = "vertical framing, portrait orientation, close-up face centered"
+                else:
+                    framing_hint = "horizontal framing, landscape orientation, headshot"
+                
+                image_prompt = f"{character.description}, professional headshot, {framing_hint}, neutral expression ready to speak, {visual_desc}, studio lighting, high quality portrait"
+            else:
+                # Use enhanced prompt - only add character description if meaningful
+                if character.description and character.description.lower() != "person in image":
+                    image_prompt = f"{character.description}, {image_prompt}"
+            
+            print(f"Generating character image for lip sync (aspect ratio: {aspect_ratio})...")
+            print(f"Image prompt: {image_prompt}")
+            char_images = rep.seedream_text2image(image_prompt, aspect_ratio=aspect_ratio, max_images=1)
             if not char_images:
                 print("Failed to generate character image")
                 return None
@@ -42,9 +64,17 @@ class LipSyncShot:
             should_cleanup_image = True
         
         # Generate video of the character talking
-        video_prompt = f"{character.description}, professional talking head video, close-up, speaking naturally, mouth moving, studio lighting, high quality, realistic lip movements"
+        # Use enhanced video prompt if available, otherwise use default
+        video_prompt = cfg.visual_settings.get('video_prompt')
+        if not video_prompt or not video_prompt.strip():
+            # Only use character description in fallback if it's meaningful
+            if character.description and character.description.lower() != "person in image":
+                video_prompt = f"{character.description}, professional talking head video, close-up, speaking naturally, mouth moving, studio lighting, high quality, realistic lip movements"
+            else:
+                video_prompt = "professional talking head video, close-up, speaking naturally, mouth moving, studio lighting, high quality, realistic lip movements"
         
         print("Generating character video...")
+        print(f"Video prompt: {video_prompt}")
         video_path = rep.kling_text2video(video_prompt, start_image=start_image, duration=5)  # Generate a 5-second video
         if not video_path:
             print("Failed to generate character video")
@@ -52,14 +82,37 @@ class LipSyncShot:
             
         print(f"Generated video: {video_path}")
         
-        # Generate TTS audio
-        print("Generating speech audio...")
+        # Generate TTS audio with duration validation
+        print("Generating speech audio with duration validation...")
         voice_tone = cfg.voice_settings.get('tone', 'professional')
-        # You could map voice_tone to different voice IDs if needed
-        audio_path = elevenlabs.tts(cfg.content)
+        voice_id = cfg.voice_settings.get('voice_id')
+        
+        # Get Gemini client for text adjustment if needed
+        gemini_client = None
+        try:
+            api_key = os.getenv("GEMINI_API_KEY")
+            if api_key:
+                gemini_client = genai.Client(api_key=api_key)
+        except Exception as e:
+            print(f"Could not initialize Gemini for text adjustment: {e}")
+        
+        # Validate and adjust audio duration
+        audio_path, final_text = validate_and_adjust_audio(
+            text=cfg.content,
+            tts_function=elevenlabs.tts,
+            voice_id=voice_id,
+            target_min=3.8,
+            target_max=5.0,
+            max_attempts=2,
+            gemini_client=gemini_client
+        )
+        
         if not audio_path:
             print("Failed to generate speech audio")
             return None
+        
+        if final_text != cfg.content:
+            print(f"Text was adjusted for duration: '{final_text}'")
             
         print(f"Generated audio: {audio_path}")
         

@@ -214,46 +214,69 @@ def seedream_text2image(
             "max_images": max_images,
             "sequential_image_generation": sequential_image_generation
         }
-        if image_input:
-            input_dict["image_input"] = image_input
-            
-        print("Starting SeedDream image generation...")
-        out = replicate.run("bytedance/seedream-4", input=input_dict)
-        result_files = []
         
-        # Handle different output formats
-        if isinstance(out, list):
-            outputs = out
-        else:
-            outputs = [out]
+        # Handle image_input - convert local paths to file objects
+        files_to_close = []
+        if image_input:
+            processed_images = []
+            for img_path in image_input:
+                if isinstance(img_path, str) and os.path.exists(img_path):
+                    # Local file - open as file object
+                    img_file = open(img_path, "rb")
+                    processed_images.append(img_file)
+                    files_to_close.append(img_file)
+                else:
+                    # Already a URL or file object
+                    processed_images.append(img_path)
             
-        for index, item in enumerate(outputs):
-            try:
-                # Handle different response formats from Replicate
-                if hasattr(item, 'url') and callable(getattr(item, 'url')):
-                    url = item.url()
-                elif hasattr(item, 'url') and not callable(getattr(item, 'url')):
-                    url = item.url
-                elif isinstance(item, str):
-                    url = item
-                else:
-                    url = str(item)
-                    
-                print(f"Downloading image {index} from: {url}")
-                resp = requests.get(url, timeout=60)
-                if resp.status_code == 200:
-                    tmp = tempfile.NamedTemporaryFile(suffix=f"_{index}.jpg", delete=False)
-                    tmp.write(resp.content)
-                    tmp.close()
-                    result_files.append(tmp.name)
-                    print(f"Successfully saved image {index}: {tmp.name}")
-                else:
-                    print(f"Failed to download image {index}: HTTP {resp.status_code}")
-            except Exception as e:
-                print(f"Error processing image {index}: {e}")
-                continue
+            if processed_images:
+                input_dict["image_input"] = processed_images
+            
+        try:
+            print("Starting SeedDream image generation...")
+            out = replicate.run("bytedance/seedream-4", input=input_dict)
+            result_files = []
+            
+            # Handle different output formats
+            if isinstance(out, list):
+                outputs = out
+            else:
+                outputs = [out]
                 
-        return result_files
+            for index, item in enumerate(outputs):
+                try:
+                    # Handle different response formats from Replicate
+                    if hasattr(item, 'url') and callable(getattr(item, 'url')):
+                        url = item.url()
+                    elif hasattr(item, 'url') and not callable(getattr(item, 'url')):
+                        url = item.url
+                    elif isinstance(item, str):
+                        url = item
+                    else:
+                        url = str(item)
+                        
+                    print(f"Downloading image {index} from: {url}")
+                    resp = requests.get(url, timeout=60)
+                    if resp.status_code == 200:
+                        tmp = tempfile.NamedTemporaryFile(suffix=f"_{index}.jpg", delete=False)
+                        tmp.write(resp.content)
+                        tmp.close()
+                        result_files.append(tmp.name)
+                        print(f"Successfully saved image {index}: {tmp.name}")
+                    else:
+                        print(f"Failed to download image {index}: HTTP {resp.status_code}")
+                except Exception as e:
+                    print(f"Error processing image {index}: {e}")
+                    continue
+                    
+            return result_files
+        finally:
+            # Close any file handles we opened
+            for f in files_to_close:
+                try:
+                    f.close()
+                except:
+                    pass
         
     except Exception as e:
         print(f"Error generating images with SeedDream: {e}")

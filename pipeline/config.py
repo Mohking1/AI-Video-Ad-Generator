@@ -10,6 +10,10 @@ class ShotType(Enum):
     AVATAR_INTERACTION = "avatar_interaction"
     TEXT_OVERLAY = "text_overlay"
 
+class AdFormat(Enum):
+    VERTICAL = "vertical"  # 9:16 for mobile/social media
+    HORIZONTAL = "horizontal"  # 16:9 for desktop/TV
+
 @dataclass
 class ShotConfig:
     shot_type: ShotType
@@ -17,6 +21,7 @@ class ShotConfig:
     content: str = ""
     voice_settings: Dict[str, Any] = field(default_factory=dict)
     visual_settings: Dict[str, Any] = field(default_factory=dict)
+    aspect_ratio: str = "16:9"  # Default aspect ratio for the shot
 
 @dataclass
 class ProductInfo:
@@ -24,6 +29,7 @@ class ProductInfo:
     brand_message: str = ""
     target_audience: str = "Indian consumers"
     product_image_path: Optional[str] = None
+    ad_format: AdFormat = AdFormat.HORIZONTAL  # Default to horizontal
 
 @dataclass
 class CharacterInfo:

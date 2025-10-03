@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from moviepy import VideoFileClip, concatenate_videoclips
 from moviepy import vfx
 
-from pipeline import Coordinator, ProductInfo, CharacterInfo
+from pipeline import Coordinator, ProductInfo, CharacterInfo, AdFormat
 import tempfile
 import traceback
 
@@ -32,6 +32,14 @@ if missing_optional:
 with st.form("config"):
     st.subheader("Video Configuration")
     
+    # Ad format selection
+    ad_format_choice = st.radio(
+        "Ad Format",
+        options=["Horizontal (16:9) - Desktop/TV", "Vertical (9:16) - Mobile/Social Media"],
+        index=0,
+        help="Choose the format based on where you'll use the ad"
+    )
+    
     product_type = st.text_input(
         "Product Type", 
         placeholder="e.g., shampoo, smartphone, skincare cream",
@@ -51,9 +59,9 @@ with st.form("config"):
     )
     
     character = st.text_area(
-        "Character Description", 
+        "Character Description (Optional if image provided)", 
         placeholder="e.g., Confident woman in her 30s, professional attire",
-        help="Describe the person who will appear in the video"
+        help="Describe the person who will appear in the video. Optional if you upload a character image."
     )
     
     # Optional image uploads
@@ -73,10 +81,13 @@ with st.form("config"):
     
     submitted = st.form_submit_button("🎬 Generate Video Ad", type="primary")
 
-if submitted and product_type and character:
+if submitted and product_type and (character or character_image):
     character_image_path = None
     product_image_path = None
     try:
+        # Determine ad format
+        ad_format = AdFormat.VERTICAL if "Vertical" in ad_format_choice else AdFormat.HORIZONTAL
+        
         # Handle uploaded images
         if character_image:
             # Save character image to temp file
@@ -98,8 +109,10 @@ if submitted and product_type and character:
         # Initialize coordinator and create product/character info
         with st.spinner("Initializing AI coordinator..."):
             coord = Coordinator()
-            product = ProductInfo(product_type, brand, audience, product_image_path)
-            char = CharacterInfo(character, character_image_path=character_image_path)
+            product = ProductInfo(product_type, brand, audience, product_image_path, ad_format)
+            # Use character description or fallback to "person" if only image provided
+            char_description = character if character.strip() else "person in image"
+            char = CharacterInfo(char_description, character_image_path=character_image_path)
 
         # Generate storyboard
         with st.spinner("🎯 Creating storyboard..."):
@@ -113,6 +126,7 @@ if submitted and product_type and character:
                 st.write(f"**Shot {i}:** {shot.shot_type.value}")
                 st.write(f"*Content:* {shot.content}")
                 st.write(f"*Visual:* {shot.visual_settings.get('description', 'N/A')}")
+                st.write(f"*Voice:* {shot.voice_settings.get('tone', 'N/A')} ({shot.voice_settings.get('voice_id', 'N/A')})")
                 st.divider()
 
         # Generate video clips
@@ -169,13 +183,13 @@ if submitted and product_type and character:
                             if clip.duration > 5:
                                 clip = clip.subclipped(0, 5)
                             elif clip.duration < 5:
-                                # Loop the clip if it's shorter than 5 seconds
-                                n_loops = int(5 / clip.duration) + 1
-                                clip = vfx.Loop(n=n_loops).apply(clip).subclipped(0, 5)
+                                # Don't loop short clips - just use them as-is
+                                st.warning(f"⚠️ Shot {idx} is short ({clip.duration:.1f}s), using as-is without looping")
+                                # No extension - keep original duration
                             
-                            # Final validation
-                            if clip.duration != 5:
-                                st.error(f"❌ Failed to create 5-second clip for shot {idx}")
+                            # Final validation - allow any duration now (no more 5-second requirement)
+                            if clip.duration <= 0:
+                                st.error(f"❌ Invalid clip duration for shot {idx}: {clip.duration}s")
                                 failed_shots.append(idx)
                                 clip.close()
                                 continue
@@ -209,9 +223,9 @@ if submitted and product_type and character:
                     try:
                         single_clip = clips[0]
                         
-                        # Validate clip before writing
-                        if single_clip.duration != 5:
-                            raise ValueError(f"Clip duration is {single_clip.duration}, expected 5")
+                        # Validate clip before writing (allow any positive duration)
+                        if clip.duration <= 0:
+                            raise ValueError(f"Invalid clip duration: {clip.duration}s")
                         
                         # Create temporary file for the video
                         output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
@@ -225,7 +239,7 @@ if submitted and product_type and character:
                                 logger=None,
                                 fps=24,
                                 threads=1,  # Use single thread to avoid issues
-                                preset="medium"  # Balanced quality/speed
+                                preset="veryslow"  # Highest quality (slower encoding)
                             )
                         except Exception as write_e:
                             st.warning(f"⚠️ Standard write failed: {write_e}, trying fallback...")
@@ -268,10 +282,11 @@ if submitted and product_type and character:
                     try:
                         final_video = concatenate_videoclips(clips, method="compose")
                         
-                        # Validate combined video
-                        expected_duration = 5 * len(clips)
-                        if abs(final_video.duration - expected_duration) > 0.1:  # Allow small tolerance
-                            st.warning(f"⚠️ Combined video duration is {final_video.duration:.1f}s, expected {expected_duration}s")
+                        # Validate combined video (allow any reasonable duration)
+                        if final_video.duration <= 0:
+                            st.warning(f"⚠️ Combined video has invalid duration: {final_video.duration:.1f}s")
+                        else:
+                            st.info(f"📊 Final video duration: {final_video.duration:.1f}s ({len(clips)} shots)")
                         
                         # Create temporary file for the final video
                         output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name
@@ -285,7 +300,7 @@ if submitted and product_type and character:
                                 logger=None,
                                 fps=24,
                                 threads=1,  # Use single thread to avoid issues
-                                preset="medium"  # Balanced quality/speed
+                                preset="veryslow"  # Highest quality (slower encoding)
                             )
                         except Exception as write_e:
                             st.warning(f"⚠️ Standard write failed: {write_e}, trying fallback...")
