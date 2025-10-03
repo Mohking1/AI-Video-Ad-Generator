@@ -125,9 +125,9 @@ TASK: For each shot, create enhanced prompts that:
 2. VIDEO PROMPT (for Kling):
    - ONLY describe motion (no subject description - that's in the image)
    - Gentle, achievable movements only
-   - Examples: "slow zoom in", "gentle pan right", "subtle camera rise", "minimal natural movement"
-   - Avoid: Fast actions, character movement, complex interactions
-   - Keep concise: 15 words maximum
+   - Examples: "slow zoom in", "gentle pan right", "subtle camera rise", "minimal natural movement" DON'T ADD MOVEMENT UNLESS IT'S REALLY NECESSARY BECAUSE IT MIGHT RUIN THE SHOT.
+   - Avoid: Fast actions, character movement, complex interactions, taking main subject out of frame
+   - Keep concise: 25 words maximum
 
 3. SHOT CONTINUITY:
    - Consider what came before (similar lighting/style for flow)
@@ -135,7 +135,7 @@ TASK: For each shot, create enhanced prompts that:
    - Maintain consistent visual language across shots
 
 4. SHOT TYPE SPECIFIC GUIDANCE:
-   - lip_sync/ugc_pip: Face clearly visible, well-lit, neutral background, centered framing
+   - lip_sync/ugc_pip: Face clearly visible, well-lit, neutral background, centered framing, ALWAYS MAKE SURE THE VIDEO PROMPT CONTAINS ABOUT LIP MOVEMENT LIKE IT'S ACTUALLY SPEAKING.
    - product_narration: Product prominent, professional setting, clean composition
    - text_overlay: Minimal visual complexity, space for text, complementary colors
    - avatar_interaction: Both character AND product visible, natural positioning (not mid-action)
