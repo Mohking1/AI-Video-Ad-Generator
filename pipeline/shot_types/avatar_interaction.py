@@ -45,7 +45,19 @@ class AvatarInteractionShot:
         
         print(f"Generating character-product interaction image (aspect ratio: {aspect_ratio})...")
         print(f"Image prompt: {image_prompt}")
-        image_input = [character.character_image_path] if character.character_image_path and os.path.exists(character.character_image_path) else None
+        
+        # Use both character and product images as reference if available
+        image_input = []
+        if character.character_image_path and os.path.exists(character.character_image_path):
+            image_input.append(character.character_image_path)
+            print(f"Using character image as reference: {character.character_image_path}")
+        if product.product_image_path and os.path.exists(product.product_image_path):
+            image_input.append(product.product_image_path)
+            print(f"Using product image as reference: {product.product_image_path}")
+        
+        # Only pass image_input if we have references
+        image_input = image_input if image_input else None
+        
         imgs = rep.seedream_text2image(image_prompt, aspect_ratio=aspect_ratio, max_images=1, image_input=image_input)
         if not imgs:
             print("Failed to generate interaction image")
