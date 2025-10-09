@@ -224,8 +224,8 @@ if submitted and product_type and (character or character_image):
                         single_clip = clips[0]
                         
                         # Validate clip before writing (allow any positive duration)
-                        if clip.duration <= 0:
-                            raise ValueError(f"Invalid clip duration: {clip.duration}s")
+                        if single_clip.duration <= 0:
+                            raise ValueError(f"Invalid clip duration: {single_clip.duration}s")
                         
                         # Create temporary file for the video
                         output_path = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False).name

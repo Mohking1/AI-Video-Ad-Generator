@@ -45,7 +45,14 @@ class TextOverlayShot:
         
         print(f"Generating background image (aspect ratio: {aspect_ratio})...")
         print(f"Image prompt: {image_prompt}")
-        bg_images = rep.seedream_text2image(image_prompt, aspect_ratio=aspect_ratio, max_images=1)
+        
+        # Use product image as reference if provided, otherwise generate from scratch
+        image_input = None
+        if product.product_image_path and os.path.exists(product.product_image_path):
+            image_input = [product.product_image_path]
+            print(f"Using product image as reference: {product.product_image_path}")
+        
+        bg_images = rep.seedream_text2image(image_prompt, aspect_ratio=aspect_ratio, max_images=1, image_input=image_input)
         if not bg_images:
             print("Failed to generate background image")
             return None

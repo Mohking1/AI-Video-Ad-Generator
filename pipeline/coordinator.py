@@ -16,14 +16,29 @@ class Coordinator:
         
         """
         import re
-        
-        # Look for pattern: (ID) at the end of the string
-        match = re.search(r'\(([A-Za-z0-9]+)\)$', voice_id_str.strip())
+        if not voice_id_str:
+            return ""
+        s = voice_id_str.strip()
+
+        # 1) Look for pattern: (ID) at the end of the string -> Name (ID)
+        match = re.search(r'\(([A-Za-z0-9]+)\)$', s)
         if match:
             return match.group(1)
-        
-        # If no parentheses found, assume it's already just the ID
-        return voice_id_str.strip()
+
+        # 2) Look for hyphenated form: Name-ID or Name-IDextra (take trailing token)
+        # e.g. 'Sarah-EXAVITQu4vr4xnSDxMaL' -> 'EXAVITQu4vr4xnSDxMaL'
+        if '-' in s:
+            parts = s.rsplit('-', 1)
+            if len(parts) == 2 and re.fullmatch(r'[A-Za-z0-9]{6,}', parts[1]):
+                return parts[1]
+
+        # 3) Fallback: take trailing alphanumeric token of reasonable length
+        m = re.search(r'([A-Za-z0-9]{6,})$', s)
+        if m:
+            return m.group(1)
+
+        # 4) As a last resort return the original stripped string
+        return s
 
     def storyboard(self, product: ProductInfo, character: CharacterInfo) -> List[ShotConfig]:
         """

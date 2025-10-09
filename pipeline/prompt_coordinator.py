@@ -123,11 +123,11 @@ TASK: For each shot, create enhanced prompts that:
    - Keep focused: 25 words maximum
 
 2. VIDEO PROMPT (for Kling):
-   - ONLY describe motion (no subject description - that's in the image)
+   - ONLY describe motion and shot execution (no subject description - that's in the image)
    - Gentle, achievable movements only
-   - Examples: "slow zoom in", "gentle pan right", "subtle camera rise", "minimal natural movement" DON'T ADD MOVEMENT UNLESS IT'S REALLY NECESSARY BECAUSE IT MIGHT RUIN THE SHOT.
+   - Examples: "slow zoom in", "gentle pan right", "subtle camera rise", "minimal natural movement", DON'T ADD MOVEMENT UNLESS IT'S REALLY NECESSARY BECAUSE IT MIGHT RUIN THE SHOT.
    - Avoid: Fast actions, character movement, complex interactions, taking main subject out of frame
-   - Keep concise: 25 words maximum
+   - Keep concise no unnecessary flamboyant movements or instructions, keep it simple.
 
 3. SHOT CONTINUITY:
    - Consider what came before (similar lighting/style for flow)
@@ -146,7 +146,7 @@ Return JSON for each shot:
     {{
       "shot_number": 1,
       "image_prompt": "detailed image generation prompt with framing, lighting, composition (25 words max)",
-      "video_prompt": "motion description only - what moves and how (15 words max)",
+      "video_prompt": "motion description only - what moves and how but keep it concise",
       "technical_notes": "specific guidance for this shot type (e.g., 'keep character centered for lip sync')"
     }},
     ...
@@ -158,7 +158,7 @@ Return ONLY valid JSON, no markdown.
 
         try:
             resp = self.client.models.generate_content(
-                model="gemini-2.0-flash-exp",
+                model="gemini-2.5-pro",
                 contents=prompt
             )
             

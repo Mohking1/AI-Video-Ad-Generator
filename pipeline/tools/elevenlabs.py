@@ -17,11 +17,31 @@ def tts(text: str, voice_id: str = None) -> Optional[str]:
     
     if voice_id is None:
         voice_id = "JBFqnCBsd6RMkjVDRZzb"  # Default to George
+    else:
+        # Sanitize voice_id: Gemini or other components sometimes return a
+        # name+id combination (e.g. "Sarah-EXAVITQu4vr4xnSDxMaL") or include
+        # the id in parentheses. ElevenLabs expects only the alphanumeric id.
+        import re
+        # If voice_id already looks like a pure alphanumeric id, keep it.
+        if not re.fullmatch(r"[A-Za-z0-9]+", voice_id):
+            # Try to extract an id in parentheses: "Name (ID)"
+            m = re.search(r"\(([A-Za-z0-9]+)\)", voice_id)
+            if m:
+                voice_id = m.group(1)
+            else:
+                # Fallback: take the last alphanumeric token of length>=6
+                m2 = re.search(r"([A-Za-z0-9]{6,})$", voice_id)
+                if m2:
+                    extracted = m2.group(1)
+                    print(f"Sanitized voice_id '{voice_id}' -> '{extracted}'")
+                    voice_id = extracted
+                else:
+                    print(f"Warning: could not sanitize voice_id '{voice_id}', using as-is")
     
     try:
         audio = client.text_to_speech.convert(
-            text=text,
             voice_id=voice_id,
+            text=text,
             model_id="eleven_multilingual_v2",
             output_format="mp3_44100_128"
         )
@@ -38,28 +58,4 @@ def tts(text: str, voice_id: str = None) -> Optional[str]:
     except Exception as e:
         print(f"Error generating TTS: {e}")
         return None
-    client = get_client()
-    if not client:
-        print("Warning: ELEVENLABS_API_KEY not found, skipping TTS")
-        return None
     
-    try:
-        audio = client.text_to_speech.convert(
-            text=text,
-            voice_id=voice_id,
-            model_id="eleven_multilingual_v2",
-            output_format="mp3_44100_128"
-        )
-        
-        tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
-        # Convert audio generator to bytes if needed
-        if hasattr(audio, '__iter__'):
-            for chunk in audio:
-                tmp.write(chunk)
-        else:
-            tmp.write(audio)
-        tmp.close()
-        return tmp.name
-    except Exception as e:
-        print(f"Error generating TTS: {e}")
-        return None
