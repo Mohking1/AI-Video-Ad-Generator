@@ -1,0 +1,20 @@
+services:
+  video-ad-generator:
+    image: python:3.12-slim-bullseye
+    container_name: video-ad-generator
+    ports:
+      - "8502:8501"
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+      - ./font:/app/font
+    working_dir: /app
+    command: >
+      sh -c "
+        apt-get update &&
+        apt-get install -y ffmpeg fonts-liberation fonts-dejavu fonts-freefont-ttf curl &&
+        rm -rf /var/lib/apt/lists/* &&
+        pip install --no-cache-dir -r requirements.txt &&
+        streamlit run app.py --server.port 8501 --server.address 0.0.0.0
+      "
