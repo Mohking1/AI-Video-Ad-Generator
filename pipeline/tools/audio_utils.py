@@ -95,7 +95,8 @@ def validate_and_adjust_audio(
     target_min: float = 3.8,
     target_max: float = 5.0,
     max_attempts: int = 2,
-    gemini_client = None
+    gemini_client = None,
+    language: str = "english"
 ) -> Tuple[Optional[str], Optional[str]]:
     """
     Generate audio and validate duration, adjusting text if needed.
@@ -116,7 +117,7 @@ def validate_and_adjust_audio(
     
     for attempt in range(max_attempts):
         # Generate audio
-        audio_path = tts_function(current_text, voice_id=voice_id)
+        audio_path = tts_function(current_text, voice_id=voice_id, language=language)
         if not audio_path:
             print(f"TTS generation failed on attempt {attempt + 1}")
             continue

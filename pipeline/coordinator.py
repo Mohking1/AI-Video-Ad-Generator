@@ -4,11 +4,12 @@ from typing import List
 from .config import ShotConfig, ShotType, ProductInfo, CharacterInfo, AdFormat
 
 class Coordinator:
-    def __init__(self):
+    def __init__(self, language: str = "english"):
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise ValueError("GEMINI_API_KEY environment variable is required")
         self.client = genai.Client(api_key=api_key)
+        self.language = language
 
     def _extract_voice_id(self, voice_id_str: str) -> str:
         """
@@ -98,13 +99,44 @@ Children's/Family:
 
 Popular/Social Media:
 - Natasha - Valley Girl (uxKr2vlA4hYgXZR1oPRT) - The most popular ElevenLabs voice with over 6 billion characters generated, energetic and attention-grabbing for social media and YouTube reels
-"""
+""" + ("""
+HINDI VOICES:
+Professional Narration:
+- Shera - Informative Brand Voice (41GfRGR5eeQ7QaI6290n) - Natural, informative narration perfect for UGC-style ads and brand messaging
+- Vidya - Famous News Anchor (HSdLdxNgP1KF3yQK3IkB) - Authoritative delivery for serious commercial content and news reading
+- Kumud – Professional BFSI (kPcRQMEs2TKYhSh4wbLD) - Voice-trained on banking datasets, perfect for financial product advertisements
+
+Energetic/Excited:
+- Aakash Aryan (N2al4jd45e882svx17SU) - Most famous Hindi AI voice, energetic and engaging delivery for social media
+- Yash M - Warm & Friendly (cy8APH2iOLWD2g1zeaZn) - Energetic male voice ideal for advertisements and social media presence
+- Viraj - Energetic & Clear (FmBhnvP58BK0vz65OOj7) - Youthful, energetic narrator with strong language command
+
+Conversational/Casual:
+- Laila (0FZiOcKjnEowx6MA1W5v) - Warm, youthful female voice with soft tone and smooth delivery for advertisements
+- Rhea - Late Night Storyteller (c6bExSiHfx47LERqW2VK) - Young female voice with velvety, laid-back cadence for casual UGC content
+- Vedant A (BupS2QlyIIAUXuG8K2eb) - Smooth narration voice for engaging content
+
+Customer Service:
+- Anika (broqrJkktxd1CclKTudW) - Hindi version of popular customer care voice, optimized for professional communication
+- Kanika (p9aflnsbBe1o0aDeQa97) - Female voice designed specifically for customer service interactions
+- Gaurav (KKgHPEa32cUf930vw7QR) - Optimized for support interactions and IVR systems
+
+Storytelling:
+- Vikram (q6lbiuyq6L1H58xIpLAN) - For suspenseful content and engaging storytelling
+- Kishan (KSsyodh37PbfWy29kPtx) - For engaging audiobooks and narrative content
+""" if self.language.lower() == "hindi" else "")
         prompt = f"""You are an expert commercial director creating a 20-second ad (4 shots × 5 seconds).
 
 PRODUCT: {product.product_type} | AUDIENCE: {product.target_audience} | FORMAT: {'9:16 Vertical (Mobile)' if product.ad_format == AdFormat.VERTICAL else '16:9 Horizontal (Desktop)'}
 BRAND MESSAGE: {product.brand_message}
 CHARACTER: {character.description}
+LANGUAGE: {self.language.upper()}
 {"✓ Character image available" if character.character_image_path else ""}{"✓ Product image available" if product.product_image_path else ""}
+
+IMPORTANT: Generate content as follows:
+- Shot content (spoken narration/dialogue) and text overlay text: MUST be in {self.language.upper()}
+- Visual descriptions: MUST be in ENGLISH (these are used for AI image/video generation)
+- All other instructions and prompts: Keep in English
 
 NARRATIVE ARC (follow this sequence):
 1. HOOK - Grab attention (problem/question/bold claim)
@@ -142,7 +174,7 @@ WORKAROUNDS:
 ❌ "applying cream to face" → ✓ "holding jar, finger touching cheek gently"
 ❌ "walking while holding product" → ✓ "standing with product, camera slowly zooms"
 
-VISUAL DESCRIPTIONS (be precise):
+VISUAL DESCRIPTIONS (be precise, MUST be in ENGLISH):
 • Exact framing: close-up/medium/wide shot
 • Subject position: centered, left/right third
 • Lighting: soft/dramatic/studio/natural
@@ -162,7 +194,7 @@ VOICES (select matching voice_id):
 Return valid JSON only (no markdown):
 {{
   "shots": [
-    {{"shot_number":1, "shot_type":"lip_sync|product_narration|text_overlay|avatar_interaction|ugc_pip", "content":"exact spoken/displayed text", "visual_description":"precise framing and composition <20 words", "voice_tone":"professional|casual|energetic|calm", "voice_id":"ID_from_above"}},
+    {{"shot_number":1, "shot_type":"lip_sync|product_narration|text_overlay|avatar_interaction|ugc_pip", "content":"exact spoken/displayed text in {self.language.upper()}", "visual_description":"precise framing and composition <20 words in ENGLISH", "voice_tone":"professional|casual|energetic|calm", "voice_id":"ID_from_above"}},
     {{"shot_number":2, "shot_type":"...", "content":"...", "visual_description":"...", "voice_tone":"...", "voice_id":"..."}},
     {{"shot_number":3, "shot_type":"...", "content":"...", "visual_description":"...", "voice_tone":"...", "voice_id":"..."}},
     {{"shot_number":4, "shot_type":"...", "content":"...", "visual_description":"...", "voice_tone":"...", "voice_id":"..."}}
@@ -213,6 +245,7 @@ Return valid JSON only (no markdown):
                 voice_settings={"tone": s.get("voice_tone", "neutral"), "voice_id": self._extract_voice_id(s.get("voice_id", "JBFqnCBsd6RMkjVDRZzb"))},
                 visual_settings={"description": s.get("visual_description", "")},
                 aspect_ratio=base_aspect_ratio,
+                language=self.language,
             )
             for s in data["shots"]
         ]

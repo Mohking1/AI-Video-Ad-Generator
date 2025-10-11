@@ -94,7 +94,8 @@ class TextOverlayShot:
             target_min=3.8,
             target_max=5.0,
             max_attempts=2,
-            gemini_client=gemini_client
+            gemini_client=gemini_client,
+            language=cfg.language
         )
         
         if not audio_path:

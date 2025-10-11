@@ -22,6 +22,7 @@ class ShotConfig:
     voice_settings: Dict[str, Any] = field(default_factory=dict)
     visual_settings: Dict[str, Any] = field(default_factory=dict)
     aspect_ratio: str = "16:9"  # Default aspect ratio for the shot
+    language: str = "english"  # Language for the shot content
 
 @dataclass
 class ProductInfo:

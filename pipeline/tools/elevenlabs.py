@@ -8,7 +8,7 @@ def get_client():
         return None
     return ElevenLabs(api_key=api_key)
 
-def tts(text: str, voice_id: str = None) -> Optional[str]:
+def tts(text: str, voice_id: str = None, language: str = "english") -> Optional[str]:
     """Generate text-to-speech audio using ElevenLabs API."""
     client = get_client()
     if not client:
@@ -39,12 +39,19 @@ def tts(text: str, voice_id: str = None) -> Optional[str]:
                     print(f"Warning: could not sanitize voice_id '{voice_id}', using as-is")
     
     try:
-        audio = client.text_to_speech.convert(
-            voice_id=voice_id,
-            text=text,
-            model_id="eleven_multilingual_v2",
-            output_format="mp3_44100_128"
-        )
+        # Prepare request parameters
+        request_params = {
+            "voice_id": voice_id,
+            "text": text,
+            "model_id": "eleven_multilingual_v2",
+            "output_format": "mp3_44100_128"
+        }
+        
+        # Add language code for non-English
+        if language.lower() == "hindi":
+            request_params["language_code"] = "hi"
+        
+        audio = client.text_to_speech.convert(**request_params)
         
         tmp = tempfile.NamedTemporaryFile(suffix=".mp3", delete=False)
         # Convert audio generator to bytes if needed

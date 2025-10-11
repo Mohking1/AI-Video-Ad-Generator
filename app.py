@@ -32,6 +32,14 @@ if missing_optional:
 with st.form("config"):
     st.subheader("Video Configuration")
     
+    # Language selection
+    language = st.selectbox(
+        "Language",
+        options=["English", "Hindi"],
+        index=0,
+        help="Choose the language for the video ad narration and text"
+    )
+    
     # Ad format selection
     ad_format_choice = st.radio(
         "Ad Format",
@@ -108,7 +116,7 @@ if submitted and product_type and (character or character_image):
         
         # Initialize coordinator and create product/character info
         with st.spinner("Initializing AI coordinator..."):
-            coord = Coordinator()
+            coord = Coordinator(language=language.lower())
             product = ProductInfo(product_type, brand, audience, product_image_path, ad_format)
             # Use character description or fallback to "person" if only image provided
             char_description = character if character.strip() else "person in image"
