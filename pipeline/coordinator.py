@@ -8,6 +8,7 @@ class Coordinator:
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise ValueError("GEMINI_API_KEY environment variable is required")
+        print(f"✓ GEMINI_API_KEY found (length: {len(api_key)})")
         self.client = genai.Client(api_key=api_key)
         self.language = language
 
@@ -182,7 +183,7 @@ VISUAL DESCRIPTIONS (be precise, MUST be in ENGLISH):
 • Keep under 20 words per description
 
 AUDIO DURATION REQUIREMENTS:
-Each shot is 5 seconds. Speech must be 3.8-5 seconds when spoken.
+Each shot is 5 seconds. Speech must be 4.0-4.98 seconds when spoken.
 • Aim for 12-18 words per shot (comfortable speaking pace)
 • Avoid long sentences that rush delivery
 • Text_overlay shots can be shorter (visual + brief narration)

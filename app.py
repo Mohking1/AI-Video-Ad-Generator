@@ -163,8 +163,17 @@ if submitted and product_type and (character or character_image):
                         st.error(f"Unknown shot type: {shot_name}")
                         failed_shots.append(idx)
                         continue  # Continue with next shot
+                    
+                    # Add debug logging
+                    print(f"\n=== Generating Shot {idx}: {shot_name} ===")
+                    print(f"Content: {shot.content}")
+                    print(f"Voice ID: {shot.voice_settings.get('voice_id')}")
+                    
                     path = factory(shot, product, char)
+                    print(f"Shot {idx} result path: {path}")
+                    
                     if path and os.path.exists(path):
+                        print(f"✓ Shot {idx} file exists: {path}")
                         try:
                             clip = VideoFileClip(path)
                             
@@ -190,6 +199,7 @@ if submitted and product_type and (character or character_image):
                             # Ensure clip is exactly 5 seconds
                             if clip.duration > 5:
                                 clip = clip.subclipped(0, 5)
+                                st.warning(f"⚠️ Shot {idx} is longer than 5s ({clip.duration:.1f}s), trimming to 5s")
                             elif clip.duration < 5:
                                 # Don't loop short clips - just use them as-is
                                 st.warning(f"⚠️ Shot {idx} is short ({clip.duration:.1f}s), using as-is without looping")
@@ -206,14 +216,21 @@ if submitted and product_type and (character or character_image):
                             st.success(f"✅ Shot {idx} completed")
                         except Exception as e:
                             st.error(f"❌ Error processing video file for shot {idx}: {e}")
+                            print(f"Video processing error details: {e}")
+                            traceback.print_exc()
                             failed_shots.append(idx)
                             continue
                     else:
-                        st.error(f"❌ Shot {idx} failed to generate")
+                        error_msg = f"Shot {idx} failed: path={'None' if not path else 'exists but not readable'}"
+                        st.error(f"❌ {error_msg}")
+                        print(f"ERROR: {error_msg}")
+                        if path:
+                            print(f"Path value: {path}, exists: {os.path.exists(path)}")
                         failed_shots.append(idx)
                         continue  # Continue with next shot
                 except Exception as e:
                     st.error(f"❌ Error generating shot {idx}: {e}")
+                    print(f"ERROR generating shot {idx}: {e}")
                     failed_shots.append(idx)
                     traceback.print_exc()
                     continue  # Continue with next shot

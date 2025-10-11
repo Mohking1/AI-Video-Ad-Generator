@@ -25,8 +25,8 @@ def get_audio_duration(audio_path: str) -> Optional[float]:
 def adjust_text_for_duration(
     original_text: str, 
     current_duration: float, 
-    target_min: float = 3.8, 
-    target_max: float = 5.0,
+    target_min: float = 4.0, 
+    target_max: float = 4.98,
     gemini_client = None
 ) -> Optional[str]:
     """
@@ -35,8 +35,8 @@ def adjust_text_for_duration(
     Args:
         original_text: The original text that was too long/short
         current_duration: Current audio duration in seconds
-        target_min: Minimum acceptable duration (default 3.8s)
-        target_max: Maximum acceptable duration (default 5.0s)
+        target_min: Minimum acceptable duration (default 4.0s)
+        target_max: Maximum acceptable duration (default 4.98s)
         gemini_client: Gemini client instance for text adjustment
     
     Returns:
@@ -92,8 +92,8 @@ def validate_and_adjust_audio(
     text: str,
     tts_function,
     voice_id: str,
-    target_min: float = 3.8,
-    target_max: float = 5.0,
+    target_min: float = 4.0,
+    target_max: float = 4.98,
     max_attempts: int = 2,
     gemini_client = None,
     language: str = "english"
@@ -161,9 +161,9 @@ def validate_and_adjust_audio(
         else:
             # Last attempt - use what we have
             if duration < target_min:
-                print(f"⚠ Audio is short ({duration:.2f}s), but using it (silence will pad to 5s)")
+                print(f"⚠ Audio is short ({duration:.2f}s), but using it (silence will pad to {target_max}s)")
             else:
-                print(f"⚠ Audio is long ({duration:.2f}s), will be trimmed to 5s")
+                print(f"⚠ Audio is long ({duration:.2f}s), will be trimmed to {target_max}s")
             return audio_path, current_text
     
     # All attempts failed
@@ -171,7 +171,7 @@ def validate_and_adjust_audio(
     return None, text
 
 
-def stretch_audio_to_duration(audio_path: str, target_duration: float = 5.0) -> Optional[str]:
+def stretch_audio_to_duration(audio_path: str, target_duration: float = 4.98) -> Optional[str]:
     """
     Stretch audio to target duration using time-stretching (preserves pitch).
     Use this as a last resort for short audio.

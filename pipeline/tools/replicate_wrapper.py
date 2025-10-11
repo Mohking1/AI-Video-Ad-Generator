@@ -8,8 +8,10 @@ def get_client():
     """Get replicate client with proper error handling."""
     token = os.getenv("REPLICATE_API_TOKEN")
     if not token:
-        print("Warning: REPLICATE_API_TOKEN not found")
+        print("ERROR: REPLICATE_API_TOKEN not found in environment")
+        print(f"Available env vars: {[k for k in os.environ.keys() if 'API' in k or 'KEY' in k]}")
         return None
+    print(f"✓ REPLICATE_API_TOKEN found (length: {len(token)})")
     os.environ["REPLICATE_API_TOKEN"] = token
     return replicate
 
@@ -22,8 +24,14 @@ def kling_text2video(
     end_image: Optional[str] = None
 ) -> Optional[str]:
     """Generate video using Kling model on Replicate."""
+    print(f"\n=== Kling Text2Video Called ===")
+    print(f"Prompt: {prompt[:100]}...")
+    print(f"Start image: {start_image}")
+    print(f"Duration: {duration}")
+    
     client = get_client()
     if not client:
+        print("ERROR: Failed to get Replicate client")
         return None
     
     try:
@@ -200,8 +208,13 @@ def seedream_text2image(
     sequential_image_generation: str = "disabled"
 ) -> List[str]:
     """Generate images using SeedDream model on Replicate."""
+    print(f"\n=== SeedDream Text2Image Called ===")
+    print(f"Prompt: {prompt[:100]}...")
+    print(f"Aspect ratio: {aspect_ratio}")
+    
     client = get_client()
     if not client:
+        print("ERROR: Failed to get Replicate client")
         return []
     
     try:

@@ -5,14 +5,21 @@ from typing import Optional
 def get_client():
     api_key = os.getenv("ELEVENLABS_API_KEY")
     if not api_key:
+        print("ERROR: ELEVENLABS_API_KEY not found in environment")
+        print(f"Available env vars: {[k for k in os.environ.keys() if 'API' in k or 'KEY' in k]}")
         return None
+    print(f"✓ ELEVENLABS_API_KEY found (length: {len(api_key)})")
     return ElevenLabs(api_key=api_key)
 
 def tts(text: str, voice_id: str = None, language: str = "english") -> Optional[str]:
     """Generate text-to-speech audio using ElevenLabs API."""
+    print(f"\n=== ElevenLabs TTS Called ===")
+    print(f"Text: {text[:100]}...")
+    print(f"Voice ID: {voice_id}")
+    
     client = get_client()
     if not client:
-        print("Warning: ELEVENLABS_API_KEY not found, skipping TTS")
+        print("WARNING: ELEVENLABS_API_KEY not found, skipping TTS")
         return None
     
     if voice_id is None:

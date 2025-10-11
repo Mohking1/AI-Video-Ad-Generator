@@ -95,8 +95,8 @@ class ProductNarrationShot:
             text=cfg.content,
             tts_function=elevenlabs.tts,
             voice_id=voice_id,
-            target_min=3.8,
-            target_max=5.0,
+            target_min=4.0,
+            target_max=4.98,
             max_attempts=2,
             gemini_client=gemini_client,
             language=cfg.language

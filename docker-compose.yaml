@@ -6,6 +6,8 @@ services:
       - "8502:8501"
     env_file:
       - .env
+    environment:
+      - DEBIAN_FRONTEND=noninteractive
     volumes:
       - .:/app
       - ./font:/app/font
