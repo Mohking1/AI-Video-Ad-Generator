@@ -78,6 +78,15 @@ Return ONLY the adjusted text, no explanations."""
             model="gemini-2.5-flash",
             contents=prompt
         )
+        
+        # Extract token usage
+        token_usage = {
+            "prompt_tokens": getattr(response.usage_metadata, 'prompt_token_count', 0),
+            "output_tokens": getattr(response.usage_metadata, 'candidates_token_count', 0),
+            "total_tokens": getattr(response.usage_metadata, 'total_token_count', 0)
+        }
+        print(f"   Gemini Flash tokens: {token_usage['prompt_tokens']} input, {token_usage['output_tokens']} output")
+        
         adjusted_text = response.text.strip()
         # Remove quotes if Gemini wrapped the response
         if adjusted_text.startswith('"') and adjusted_text.endswith('"'):

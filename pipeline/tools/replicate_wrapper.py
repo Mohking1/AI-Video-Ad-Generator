@@ -4,6 +4,14 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Import cost tracker
+try:
+    from ..cost_tracker import get_tracker
+    COST_TRACKING_ENABLED = True
+except ImportError:
+    COST_TRACKING_ENABLED = False
+    print("⚠️ Cost tracking not available in replicate_wrapper")
+
 def get_client():
     """Get replicate client with proper error handling."""
     token = os.getenv("REPLICATE_API_TOKEN")
@@ -112,6 +120,12 @@ def kling_text2video(
 
             tmp.close()
             print(f"Video saved to: {tmp.name}")
+            
+            # Track cost
+            if COST_TRACKING_ENABLED:
+                tracker = get_tracker()
+                tracker.add_kling_video(duration=duration, metadata={"prompt": prompt[:50]})
+            
             return tmp.name
 
         except Exception as e:
@@ -281,6 +295,11 @@ def seedream_text2image(
                 except Exception as e:
                     print(f"Error processing image {index}: {e}")
                     continue
+            
+            # Track cost
+            if COST_TRACKING_ENABLED and result_files:
+                tracker = get_tracker()
+                tracker.add_seedream_image(count=len(result_files), metadata={"prompt": prompt[:50]})
                     
             return result_files
         finally:

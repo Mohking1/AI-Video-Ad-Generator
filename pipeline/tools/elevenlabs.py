@@ -2,6 +2,14 @@ import os, tempfile
 from elevenlabs.client import ElevenLabs
 from typing import Optional
 
+# Import cost tracker
+try:
+    from ..cost_tracker import get_tracker
+    COST_TRACKING_ENABLED = True
+except ImportError:
+    COST_TRACKING_ENABLED = False
+    print("⚠️ Cost tracking not available in elevenlabs")
+
 def get_client():
     api_key = os.getenv("ELEVENLABS_API_KEY")
     if not api_key:
@@ -68,6 +76,13 @@ def tts(text: str, voice_id: str = None, language: str = "english") -> Optional[
         else:
             tmp.write(audio)
         tmp.close()
+        
+        # Track cost (character-based)
+        if COST_TRACKING_ENABLED:
+            tracker = get_tracker()
+            char_count = len(text)
+            tracker.add_elevenlabs_tts(text_length=char_count, metadata={"text": text[:50], "voice": voice_id})
+        
         return tmp.name
     except Exception as e:
         print(f"Error generating TTS: {e}")

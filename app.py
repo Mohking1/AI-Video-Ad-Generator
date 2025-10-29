@@ -6,6 +6,7 @@ from moviepy import VideoFileClip, concatenate_videoclips
 from moviepy import vfx
 
 from pipeline import Coordinator, ProductInfo, CharacterInfo, AdFormat
+from pipeline.cost_tracker import get_tracker, reset_tracker
 import tempfile
 import traceback
 
@@ -90,6 +91,10 @@ with st.form("config"):
     submitted = st.form_submit_button("🎬 Generate Video Ad", type="primary")
 
 if submitted and product_type and (character or character_image):
+    # Reset cost tracker for new generation
+    reset_tracker()
+    cost_tracker = get_tracker()
+    
     character_image_path = None
     product_image_path = None
     try:
@@ -286,6 +291,11 @@ if submitted and product_type and (character or character_image):
                         st.success("🎬 Video generation completed!")
                         st.video(output_path)
                         
+                        # Display cost summary
+                        st.subheader("💰 Cost Summary")
+                        cost_summary = cost_tracker.get_summary()
+                        st.code(cost_summary, language="text")
+                        
                         # Download button
                         with open(output_path, "rb") as f:
                             st.download_button(
@@ -346,6 +356,11 @@ if submitted and product_type and (character or character_image):
                         # Display the video
                         st.success("🎬 Video generation completed!")
                         st.video(output_path)
+                        
+                        # Display cost summary
+                        st.subheader("💰 Cost Summary")
+                        cost_summary = cost_tracker.get_summary()
+                        st.code(cost_summary, language="text")
                         
                         # Download button
                         with open(output_path, "rb") as f:

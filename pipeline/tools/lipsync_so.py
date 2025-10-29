@@ -1,6 +1,14 @@
 import os, requests, tempfile, time
 from typing import Optional
 
+# Import cost tracker
+try:
+    from ..cost_tracker import get_tracker
+    COST_TRACKING_ENABLED = True
+except ImportError:
+    COST_TRACKING_ENABLED = False
+    print("⚠️ Cost tracking not available in lipsync_so")
+
 API_KEY = os.getenv("LIPSYNC_API_KEY")
 BASE = "https://api.sync.so/v2"
 
@@ -74,6 +82,12 @@ def lip_sync(image_path: str, audio_path: str) -> Optional[str]:
                                 tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
                                 tmp.write(resp.content)
                                 tmp.close()
+                                
+                                # Track cost (assume 5 seconds)
+                                if COST_TRACKING_ENABLED:
+                                    tracker = get_tracker()
+                                    tracker.add_sync_sdk(duration=5.0, pro=False, metadata={"model": "lipsync-2"})
+                                
                                 return tmp.name
                         print("Error: No output URL in completed job")
                         return None

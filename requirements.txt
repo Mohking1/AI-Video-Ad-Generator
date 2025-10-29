@@ -1,5 +1,5 @@
 streamlit
-replicate==2.0.0a27
+replicate==2.0.0a30
 Pillow
 requests
 python-dotenv
