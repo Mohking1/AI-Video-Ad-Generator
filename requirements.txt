@@ -9,3 +9,6 @@ moviepy
 ffmpeg-python
 python-multipart
 syncsdk
+fastapi
+uvicorn[standard]
+pydantic

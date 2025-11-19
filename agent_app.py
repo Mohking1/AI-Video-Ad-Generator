@@ -505,4 +505,4 @@ with tab3:
 
 # Footer
 st.divider()
-st.caption("🤖 Built with Streamlit • Powered by Gemini 2.5 Pro • Agent-based Architecture")
+st.caption("🤖 Agent-based Architecture")

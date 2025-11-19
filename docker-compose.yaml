@@ -1,7 +1,7 @@
 services:
-  video-ad-generator:
+  pipeline-app:
     image: python:3.12-slim-bullseye
-    container_name: video-ad-generator
+    container_name: video-ad-pipeline
     ports:
       - "8502:8501"
     env_file:
@@ -19,4 +19,48 @@ services:
         rm -rf /var/lib/apt/lists/* &&
         pip install --no-cache-dir -r requirements.txt &&
         streamlit run app.py --server.port 8501 --server.address 0.0.0.0
+      "
+
+  agent-app:
+    image: python:3.12-slim-bullseye
+    container_name: video-ad-agent
+    ports:
+      - "8503:8501"
+    env_file:
+      - .env
+    environment:
+      - DEBIAN_FRONTEND=noninteractive
+    volumes:
+      - .:/app
+      - ./font:/app/font
+    working_dir: /app
+    command: >
+      sh -c "
+        apt-get update &&
+        apt-get install -y ffmpeg fonts-liberation fonts-dejavu fonts-freefont-ttf curl &&
+        rm -rf /var/lib/apt/lists/* &&
+        pip install --no-cache-dir -r requirements.txt &&
+        streamlit run agent_app.py --server.port 8501 --server.address 0.0.0.0
+      "
+
+  pipeline-api:
+    image: python:3.12-slim-bullseye
+    container_name: video-ad-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DEBIAN_FRONTEND=noninteractive
+    volumes:
+      - .:/app
+      - ./font:/app/font
+    working_dir: /app
+    command: >
+      sh -c "
+        apt-get update &&
+        apt-get install -y ffmpeg fonts-liberation fonts-dejavu fonts-freefont-ttf curl &&
+        rm -rf /var/lib/apt/lists/* &&
+        pip install --no-cache-dir -r requirements.txt &&
+        python api.py
       "
