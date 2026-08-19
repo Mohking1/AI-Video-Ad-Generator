@@ -4,6 +4,9 @@ services:
     container_name: video-ad-pipeline
     ports:
       - "8502:8501"
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     env_file:
       - .env
     environment:
@@ -26,6 +29,9 @@ services:
     container_name: video-ad-agent
     ports:
       - "8503:8501"
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     env_file:
       - .env
     environment:
@@ -48,6 +54,9 @@ services:
     container_name: video-ad-api
     ports:
       - "8000:8000"
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
     env_file:
       - .env
     environment:

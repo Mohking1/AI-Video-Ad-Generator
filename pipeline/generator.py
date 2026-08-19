@@ -1,10 +1,9 @@
-from typing import List
-from .config import ShotConfig, ShotType, ProductInfo, CharacterInfo
+from .config import CharacterInfo, ProductInfo, ShotType
 from .shot_factory import (
+    AvatarInteractionShot,
     LipSyncShot,
     ProductNarrationShot,
     TextOverlayShot,
-    AvatarInteractionShot,
     UgcpipShot,
 )
 
@@ -22,6 +21,7 @@ class PipelineGenerator:
     def __init__(self):
         # Import Coordinator lazily to avoid circular dependency
         from .coordinator import Coordinator
+
         self.coordinator = Coordinator()
         # factory mapping by ShotType value
         self._factory = {
@@ -32,7 +32,7 @@ class PipelineGenerator:
             ShotType.UGC_PIP.value: UgcpipShot(),
         }
 
-    def generate(self, product: ProductInfo, character: CharacterInfo) -> List[str]:
+    def generate(self, product: ProductInfo, character: CharacterInfo) -> list[str]:
         shots = self.coordinator.storyboard(product, character)
         # Enforce exactly 4 shots, fill/truncate if necessary
         if len(shots) < 4:

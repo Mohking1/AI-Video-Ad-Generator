@@ -7,12 +7,12 @@ intelligent decisions about tool selection and error handling.
 """
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Any
 from enum import Enum
 
 
 class ModelName(Enum):
     """Supported external models."""
+
     KLING = "kling"
     SEEDREAM = "seedream"
     ELEVENLABS = "elevenlabs"
@@ -24,77 +24,79 @@ class ModelName(Enum):
 @dataclass
 class FailureMode:
     """Known failure pattern for a model."""
+
     code: str
     description: str
-    causes: List[str]
-    recovery_strategies: List[str]
-    user_action: Optional[str] = None
+    causes: list[str]
+    recovery_strategies: list[str]
+    user_action: str | None = None
 
 
 @dataclass
 class PromptStrategy:
     """Best practices for prompting a model."""
-    dos: List[str] = field(default_factory=list)
-    donts: List[str] = field(default_factory=list)
-    template: Optional[str] = None
-    examples: List[str] = field(default_factory=list)
+
+    dos: list[str] = field(default_factory=list)
+    donts: list[str] = field(default_factory=list)
+    template: str | None = None
+    examples: list[str] = field(default_factory=list)
 
 
 @dataclass
 class ModelCapability:
     """Complete capability definition for a model."""
+
     name: ModelName
     display_name: str
-    
+
     # Constraints
-    max_duration: Optional[float] = None
-    min_duration: Optional[float] = None
-    supported_aspect_ratios: List[str] = field(default_factory=list)
-    supported_languages: List[str] = field(default_factory=list)
+    max_duration: float | None = None
+    min_duration: float | None = None
+    supported_aspect_ratios: list[str] = field(default_factory=list)
+    supported_languages: list[str] = field(default_factory=list)
     max_prompt_length: int = 1000
     max_batch_size: int = 1
-    
+
     # Performance
     cost_per_call: float = 0.0  # For fixed-cost APIs
     avg_latency_sec: float = 0.0
-    
+
     # Token-based pricing (for Gemini)
-    cost_per_input_token: Optional[float] = None  # Per 1M tokens
-    cost_per_output_token: Optional[float] = None  # Per 1M tokens
-    cost_per_thinking_token: Optional[float] = None  # For models with thinking (included in output)
-    
+    cost_per_input_token: float | None = None  # Per 1M tokens
+    cost_per_output_token: float | None = None  # Per 1M tokens
+    cost_per_thinking_token: float | None = None  # For models with thinking (included in output)
+
     # Requirements
-    prerequisites: Dict[str, str] = field(default_factory=dict)
-    
+    prerequisites: dict[str, str] = field(default_factory=dict)
+
     # Knowledge
-    failure_modes: Dict[str, FailureMode] = field(default_factory=dict)
-    prompt_strategy: Optional[PromptStrategy] = None
-    fallback_models: List[ModelName] = field(default_factory=list)
-    
-    def can_handle(self, 
-                   duration: Optional[float] = None,
-                   aspect_ratio: Optional[str] = None,
-                   language: Optional[str] = None) -> tuple[bool, List[str]]:
+    failure_modes: dict[str, FailureMode] = field(default_factory=dict)
+    prompt_strategy: PromptStrategy | None = None
+    fallback_models: list[ModelName] = field(default_factory=list)
+
+    def can_handle(
+        self, duration: float | None = None, aspect_ratio: str | None = None, language: str | None = None
+    ) -> tuple[bool, list[str]]:
         """Check if this model can handle the request."""
         issues = []
-        
+
         if duration is not None:
             if self.max_duration and duration > self.max_duration:
                 issues.append(f"Duration {duration}s exceeds max {self.max_duration}s")
             if self.min_duration and duration < self.min_duration:
                 issues.append(f"Duration {duration}s below min {self.min_duration}s")
-        
+
         if aspect_ratio and self.supported_aspect_ratios:
             if aspect_ratio not in self.supported_aspect_ratios:
                 issues.append(f"Aspect ratio {aspect_ratio} not supported")
-        
+
         if language and self.supported_languages:
             if language not in self.supported_languages:
                 issues.append(f"Language {language} not supported")
-        
+
         return len(issues) == 0, issues
-    
-    def get_recovery_strategy(self, error_code: str) -> Optional[List[str]]:
+
+    def get_recovery_strategy(self, error_code: str) -> list[str] | None:
         """Get recovery strategies for a known error."""
         if error_code in self.failure_modes:
             return self.failure_modes[error_code].recovery_strategies
@@ -103,14 +105,14 @@ class ModelCapability:
 
 class CapabilityRegistry:
     """Central registry of all model capabilities."""
-    
+
     def __init__(self):
-        self.capabilities: Dict[ModelName, ModelCapability] = {}
+        self.capabilities: dict[ModelName, ModelCapability] = {}
         self._init_capabilities()
-    
+
     def _init_capabilities(self):
         """Initialize hardcoded capability definitions."""
-        
+
         # ===== KLING (Video generation from image) =====
         self.capabilities[ModelName.KLING] = ModelCapability(
             name=ModelName.KLING,
@@ -121,9 +123,7 @@ class CapabilityRegistry:
             cost_per_call=0.25,  # $0.05/sec × 5s = $0.25 (Replicate pricing)
             avg_latency_sec=180,
             max_prompt_length=500,
-            prerequisites={
-                "start_image": "Required: clear, well-lit image with subject centered"
-            },
+            prerequisites={"start_image": "Required: clear, well-lit image with subject centered"},
             failure_modes={
                 "no_movement": FailureMode(
                     code="no_movement",
@@ -132,9 +132,9 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Re-prompt with explicit motion: 'camera slowly zooms in'",
                         "Reduce duration to 3s",
-                        "Use different reference image with clearer subject"
+                        "Use different reference image with clearer subject",
                     ],
-                    user_action="Provide clearer motion instruction or accept static image"
+                    user_action="Provide clearer motion instruction or accept static image",
                 ),
                 "subject_leaves_frame": FailureMode(
                     code="subject_leaves_frame",
@@ -143,9 +143,9 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Reduce motion hints to 'subtle' or 'minimal'",
                         "Center subject in start_image",
-                        "Use 'static shot' or 'gentle zoom only'"
+                        "Use 'static shot' or 'gentle zoom only'",
                     ],
-                    user_action="Upload centered image or request static shot"
+                    user_action="Upload centered image or request static shot",
                 ),
                 "face_artifacts": FailureMode(
                     code="face_artifacts",
@@ -154,9 +154,9 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Use higher resolution image (1080p+)",
                         "Reduce motion to 'minimal natural movement'",
-                        "Avoid lip-sync requirements for this shot"
+                        "Avoid lip-sync requirements for this shot",
                     ],
-                    user_action="Upload higher quality face image"
+                    user_action="Upload higher quality face image",
                 ),
                 "timeout": FailureMode(
                     code="timeout",
@@ -165,10 +165,10 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Retry after 5min delay",
                         "Simplify prompt",
-                        "Fallback to static image + audio"
+                        "Fallback to static image + audio",
                     ],
-                    user_action="Wait and retry or use simpler shot"
-                )
+                    user_action="Wait and retry or use simpler shot",
+                ),
             },
             prompt_strategy=PromptStrategy(
                 dos=[
@@ -176,24 +176,24 @@ class CapabilityRegistry:
                     "Use present tense: 'camera slowly zooms in'",
                     "Specify ONLY one primary motion",
                     "Keep prompt under 200 words",
-                    "Describe framing, lighting first, then motion last"
+                    "Describe framing, lighting first, then motion last",
                 ],
                 donts=[
                     "Don't ask for complex interactions (drinking, pouring, eating)",
                     "Don't expect subject to move outside frame",
                     "Don't ask for 360 pans or fast cuts",
                     "Don't request fast dialogue lip-sync",
-                    "Don't use vague words like 'nice' or 'good'"
+                    "Don't use vague words like 'nice' or 'good'",
                 ],
                 template="Professional [subject] in [lighting]. [Static pose]. [One gentle motion]. [duration]s.",
                 examples=[
                     "Professional woman in soft studio lighting. Close-up headshot, centered. Camera slowly zooms in. 5s.",
-                    "Product bottle on white surface. Dramatic side lighting. Gentle rotation clockwise. 3s."
-                ]
+                    "Product bottle on white surface. Dramatic side lighting. Gentle rotation clockwise. 3s.",
+                ],
             ),
-            fallback_models=[ModelName.SEEDREAM]  # Fallback to static image
+            fallback_models=[ModelName.SEEDREAM],  # Fallback to static image
         )
-        
+
         # ===== SEEDREAM (Image generation) =====
         self.capabilities[ModelName.SEEDREAM] = ModelCapability(
             name=ModelName.SEEDREAM,
@@ -210,9 +210,9 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Specify framing: 'centered close-up headshot'",
                         "Use reference image if available",
-                        "Add composition hints for aspect ratio"
+                        "Add composition hints for aspect ratio",
                     ],
-                    user_action="Provide reference image or clearer framing instruction"
+                    user_action="Provide reference image or clearer framing instruction",
                 ),
                 "face_issues": FailureMode(
                     code="face_issues",
@@ -221,9 +221,9 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Add reference image with clear face",
                         "Use phrase 'professional headshot, single person'",
-                        "Specify 'front-facing, centered, well-lit face'"
+                        "Specify 'front-facing, centered, well-lit face'",
                     ],
-                    user_action="Upload reference face image"
+                    user_action="Upload reference face image",
                 ),
                 "text_in_image": FailureMode(
                     code="text_in_image",
@@ -231,10 +231,10 @@ class CapabilityRegistry:
                     causes=["AI hallucination"],
                     recovery_strategies=[
                         "Regenerate with different seed",
-                        "Add 'no text, no letters, no words' to prompt"
+                        "Add 'no text, no letters, no words' to prompt",
                     ],
-                    user_action="Regenerate or provide reference image"
-                )
+                    user_action="Regenerate or provide reference image",
+                ),
             },
             prompt_strategy=PromptStrategy(
                 dos=[
@@ -242,36 +242,51 @@ class CapabilityRegistry:
                     "Describe framing: 'close-up headshot, centered'",
                     "Add lighting: 'soft studio lighting, neutral background'",
                     "End with style: 'commercial photography, high quality, 4K'",
-                    "Use reference image (image_input) if available"
+                    "Use reference image (image_input) if available",
                 ],
                 donts=[
                     "Don't ask for text in image",
                     "Don't use multiple conflicting art styles",
                     "Don't ask for multiple people without clear instruction",
-                    "Don't specify exact clothing colors"
+                    "Don't specify exact clothing colors",
                 ],
                 template="[Subject], [framing], [lighting], [style], [aspect ratio awareness]",
                 examples=[
                     "Professional woman in her 30s, confident expression. Close-up headshot, centered, vertical composition. Soft studio lighting, neutral gray background. Commercial photography style, high quality, 4K.",
-                    "Premium skincare product bottle. Product centered, horizontal composition. Dramatic side lighting, clean white surface. Commercial product photography, high detail."
-                ]
-            )
+                    "Premium skincare product bottle. Product centered, horizontal composition. Dramatic side lighting, clean white surface. Commercial product photography, high detail.",
+                ],
+            ),
         )
-        
+
         # ===== ELEVENLABS (Text-to-speech) =====
         self.capabilities[ModelName.ELEVENLABS] = ModelCapability(
             name=ModelName.ELEVENLABS,
             display_name="ElevenLabs (Text-to-Speech)",
-            supported_languages=["en", "hi", "es", "fr", "de", "it", "pt", "pl", "tr", "ru", "nl", "cs", "ar", "zh", "ja", "ko"],
+            supported_languages=[
+                "en",
+                "hi",
+                "es",
+                "fr",
+                "de",
+                "it",
+                "pt",
+                "pl",
+                "tr",
+                "ru",
+                "nl",
+                "cs",
+                "ar",
+                "zh",
+                "ja",
+                "ko",
+            ],
             cost_per_call=0.0,  # Character-based pricing (see below)
             avg_latency_sec=3,
             max_prompt_length=5000,
             # Character-based pricing
             cost_per_input_token=0.00022,  # $0.00022 per character (Creator plan)
             cost_per_output_token=0.0,  # Not applicable for TTS
-            prerequisites={
-                "plan": "Creator plan ($5/month) - $0.00022 per character"
-            },
+            prerequisites={"plan": "Creator plan ($5/month) - $0.00022 per character"},
             failure_modes={
                 "duration_mismatch": FailureMode(
                     code="duration_mismatch",
@@ -280,30 +295,24 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Adjust text length (target 12-18 words per 5s)",
                         "Use Gemini to expand/contract text",
-                        "Try different voice with different pace"
+                        "Try different voice with different pace",
                     ],
-                    user_action="Approve adjusted text"
+                    user_action="Approve adjusted text",
                 ),
                 "voice_not_found": FailureMode(
                     code="voice_not_found",
                     description="Requested voice_id doesn't exist",
                     causes=["Typo in voice_id", "Voice retired"],
-                    recovery_strategies=[
-                        "Use default voice for language",
-                        "Pick similar voice from inventory"
-                    ],
-                    user_action="Select from available voices"
+                    recovery_strategies=["Use default voice for language", "Pick similar voice from inventory"],
+                    user_action="Select from available voices",
                 ),
                 "pronunciation_errors": FailureMode(
                     code="pronunciation_errors",
                     description="AI mispronounces words",
                     causes=["Uncommon words", "Product names", "Acronyms"],
-                    recovery_strategies=[
-                        "Use phonetic spelling",
-                        "Break compound words with hyphens"
-                    ],
-                    user_action="Provide phonetic hint"
-                )
+                    recovery_strategies=["Use phonetic spelling", "Break compound words with hyphens"],
+                    user_action="Provide phonetic hint",
+                ),
             },
             prompt_strategy=PromptStrategy(
                 dos=[
@@ -311,21 +320,21 @@ class CapabilityRegistry:
                     "Use short sentences (under 15 words each)",
                     "For Hindi: use language_code='hi'",
                     "Use natural pauses via punctuation",
-                    "Test with sample before full generation"
+                    "Test with sample before full generation",
                 ],
                 donts=[
                     "Don't ask for extreme emotion shifts",
                     "Don't use unexpanded abbreviations",
                     "Don't mix languages without markers",
-                    "Don't expect perfect brand name pronunciation"
+                    "Don't expect perfect brand name pronunciation",
                 ],
                 examples=[
                     "Transform your skin in just 7 days. Natural ingredients, visible results.",
-                    "अब सिर्फ 7 दिनों में। प्राकृतिक तत्व, असली परिणाम।"
-                ]
-            )
+                    "अब सिर्फ 7 दिनों में। प्राकृतिक तत्व, असली परिणाम।",
+                ],
+            ),
         )
-        
+
         # ===== SYNC SDK (Lip sync) =====
         self.capabilities[ModelName.SYNC] = ModelCapability(
             name=ModelName.SYNC,
@@ -339,7 +348,7 @@ class CapabilityRegistry:
                 "video": "Must contain clear face, well-lit, front-facing, minimal background",
                 "audio": "Must be clear speech, no music, duration <= video duration",
                 "subscription": "Requires $5/month Sync SDK subscription (one-time charge)",
-                "pro_version": "lipsync-2-pro available at $0.08325/sec for studio-grade quality"
+                "pro_version": "lipsync-2-pro available at $0.08325/sec for studio-grade quality",
             },
             failure_modes={
                 "no_face_detected": FailureMode(
@@ -349,9 +358,9 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Regenerate video with better framing",
                         "Center face in frame",
-                        "Improve lighting in image generation prompt"
+                        "Improve lighting in image generation prompt",
                     ],
-                    user_action="Regenerate with clearer face shot"
+                    user_action="Regenerate with clearer face shot",
                 ),
                 "audio_too_long": FailureMode(
                     code="audio_too_long",
@@ -360,39 +369,35 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Trim audio to match video",
                         "Regenerate video with longer duration",
-                        "Shorten text and regenerate TTS"
+                        "Shorten text and regenerate TTS",
                     ],
-                    user_action="Adjust audio or video length"
+                    user_action="Adjust audio or video length",
                 ),
                 "misaligned_mouth": FailureMode(
                     code="misaligned_mouth",
                     description="Lip-sync doesn't match audio",
                     causes=["Poor audio quality", "Unclear speech"],
-                    recovery_strategies=[
-                        "Retry with clearer audio",
-                        "Reduce speech rate",
-                        "Use simpler words"
-                    ],
-                    user_action="Regenerate TTS with clearer voice"
-                )
+                    recovery_strategies=["Retry with clearer audio", "Reduce speech rate", "Use simpler words"],
+                    user_action="Regenerate TTS with clearer voice",
+                ),
             },
             prompt_strategy=PromptStrategy(
                 dos=[
                     "Provide clear, front-facing video of face",
                     "Face should be 200-400 pixels wide",
                     "Ensure good lighting on face",
-                    "Provide clear audio without background noise"
+                    "Provide clear audio without background noise",
                 ],
                 donts=[
                     "Don't use profile or angled face shots",
                     "Don't use blurry video",
                     "Don't use very fast speech (>180 wpm)",
-                    "Don't use audio with music/noise"
-                ]
+                    "Don't use audio with music/noise",
+                ],
             ),
-            fallback_models=[ModelName.KLING]  # Fallback to video without lip-sync
+            fallback_models=[ModelName.KLING],  # Fallback to video without lip-sync
         )
-        
+
         # ===== GEMINI PRO (Advanced reasoning) =====
         self.capabilities[ModelName.GEMINI_PRO] = ModelCapability(
             name=ModelName.GEMINI_PRO,
@@ -412,35 +417,32 @@ class CapabilityRegistry:
                     recovery_strategies=[
                         "Re-prompt with stricter JSON format instruction",
                         "Add example JSON in prompt",
-                        "Use gemini-2.5-flash for simpler tasks"
-                    ]
+                        "Use gemini-2.5-flash for simpler tasks",
+                    ],
                 ),
                 "refusal": FailureMode(
                     code="refusal",
                     description="Model refuses to generate (policy violation)",
                     causes=["Request violates usage policies"],
-                    recovery_strategies=[
-                        "Rephrase request",
-                        "Remove problematic elements"
-                    ],
-                    user_action="Adjust request or accept alternative"
-                )
+                    recovery_strategies=["Rephrase request", "Remove problematic elements"],
+                    user_action="Adjust request or accept alternative",
+                ),
             },
             prompt_strategy=PromptStrategy(
                 dos=[
                     "Include 'Return valid JSON only' in prompt",
                     "Provide clear constraints",
                     "Give examples of expected output",
-                    "Use for complex reasoning tasks"
+                    "Use for complex reasoning tasks",
                 ],
                 donts=[
                     "Don't expect deterministic output",
                     "Don't ask for real-time info",
-                    "Don't use for exact calculations"
-                ]
-            )
+                    "Don't use for exact calculations",
+                ],
+            ),
         )
-        
+
         # ===== GEMINI FLASH (Fast generation) =====
         self.capabilities[ModelName.GEMINI_FLASH] = ModelCapability(
             name=ModelName.GEMINI_FLASH,
@@ -456,44 +458,44 @@ class CapabilityRegistry:
                 dos=[
                     "Use for simple text generation",
                     "Use for text adjustment/shortening",
-                    "Faster than Pro for simple tasks"
+                    "Faster than Pro for simple tasks",
                 ]
-            )
+            ),
         )
-    
-    def get_capability(self, model: ModelName) -> Optional[ModelCapability]:
+
+    def get_capability(self, model: ModelName) -> ModelCapability | None:
         """Get capability for a model."""
         return self.capabilities.get(model)
-    
-    def can_handle(self, model: ModelName, **constraints) -> tuple[bool, List[str]]:
+
+    def can_handle(self, model: ModelName, **constraints) -> tuple[bool, list[str]]:
         """Check if a model can handle constraints."""
         cap = self.get_capability(model)
         if not cap:
             return False, [f"Model {model.value} not found"]
         return cap.can_handle(**constraints)
-    
+
     def estimate_cost(self, model: ModelName, num_calls: int = 1) -> float:
         """Estimate cost for tool calls."""
         cap = self.get_capability(model)
         if not cap:
             return 0.0
         return cap.cost_per_call * num_calls
-    
-    def get_fallbacks(self, model: ModelName) -> List[ModelName]:
+
+    def get_fallbacks(self, model: ModelName) -> list[ModelName]:
         """Get fallback models."""
         cap = self.get_capability(model)
         if not cap:
             return []
         return cap.fallback_models
-    
-    def get_recovery_strategies(self, model: ModelName, error_code: str) -> List[str]:
+
+    def get_recovery_strategies(self, model: ModelName, error_code: str) -> list[str]:
         """Get recovery strategies for an error."""
         cap = self.get_capability(model)
         if not cap:
             return []
         return cap.get_recovery_strategy(error_code) or []
-    
-    def get_prompt_advice(self, model: ModelName) -> Optional[PromptStrategy]:
+
+    def get_prompt_advice(self, model: ModelName) -> PromptStrategy | None:
         """Get prompting best practices."""
         cap = self.get_capability(model)
         if not cap:

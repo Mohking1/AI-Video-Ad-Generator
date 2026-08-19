@@ -1,8 +1,9 @@
 from __future__ import annotations
+
+from .shot_types.avatar_interaction import AvatarInteractionShot as _Interact
 from .shot_types.lip_sync import LipSyncShot as _Lip
 from .shot_types.product_narration import ProductNarrationShot as _Prod
 from .shot_types.text_overlay import TextOverlayShot as _Text
-from .shot_types.avatar_interaction import AvatarInteractionShot as _Interact
 from .shot_types.ugc_pip import UgcPipShot as _Ugc
 
 

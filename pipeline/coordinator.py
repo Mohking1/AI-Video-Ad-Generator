@@ -1,7 +1,10 @@
-import json, os
+import json
+import os
+
 from google import genai
-from typing import List
-from .config import ShotConfig, ShotType, ProductInfo, CharacterInfo, AdFormat
+
+from .config import AdFormat, CharacterInfo, ProductInfo, ShotConfig, ShotType
+
 
 class Coordinator:
     def __init__(self, language: str = "english"):
@@ -15,37 +18,38 @@ class Coordinator:
     def _extract_voice_id(self, voice_id_str: str) -> str:
         """
         Extract just the voice ID from a string that may contain name and ID.
-        
+
         """
         import re
+
         if not voice_id_str:
             return ""
         s = voice_id_str.strip()
 
         # 1) Look for pattern: (ID) at the end of the string -> Name (ID)
-        match = re.search(r'\(([A-Za-z0-9]+)\)$', s)
+        match = re.search(r"\(([A-Za-z0-9]+)\)$", s)
         if match:
             return match.group(1)
 
         # 2) Look for hyphenated form: Name-ID or Name-IDextra (take trailing token)
         # e.g. 'Sarah-EXAVITQu4vr4xnSDxMaL' -> 'EXAVITQu4vr4xnSDxMaL'
-        if '-' in s:
-            parts = s.rsplit('-', 1)
-            if len(parts) == 2 and re.fullmatch(r'[A-Za-z0-9]{6,}', parts[1]):
+        if "-" in s:
+            parts = s.rsplit("-", 1)
+            if len(parts) == 2 and re.fullmatch(r"[A-Za-z0-9]{6,}", parts[1]):
                 return parts[1]
 
         # 3) Fallback: take trailing alphanumeric token of reasonable length
-        m = re.search(r'([A-Za-z0-9]{6,})$', s)
+        m = re.search(r"([A-Za-z0-9]{6,})$", s)
         if m:
             return m.group(1)
 
         # 4) As a last resort return the original stripped string
         return s
 
-    def storyboard(self, product: ProductInfo, character: CharacterInfo) -> List[ShotConfig]:
+    def storyboard(self, product: ProductInfo, character: CharacterInfo) -> list[ShotConfig]:
         """
         Generate storyboard and enhance visual prompts.
-        
+
         Returns:
             List of ShotConfig with enhanced visual_settings that include:
             - description: Original description
@@ -100,7 +104,8 @@ Children's/Family:
 
 Popular/Social Media:
 - Natasha - Valley Girl (uxKr2vlA4hYgXZR1oPRT) - The most popular ElevenLabs voice with over 6 billion characters generated, energetic and attention-grabbing for social media and YouTube reels
-""" + ("""
+""" + (
+            """
 HINDI VOICES:
 Professional Narration:
 - Shera - Informative Brand Voice (41GfRGR5eeQ7QaI6290n) - Natural, informative narration perfect for UGC-style ads and brand messaging
@@ -125,10 +130,13 @@ Customer Service:
 Storytelling:
 - Vikram (q6lbiuyq6L1H58xIpLAN) - For suspenseful content and engaging storytelling
 - Kishan (KSsyodh37PbfWy29kPtx) - For engaging audiobooks and narrative content
-""" if self.language.lower() == "hindi" else "")
+"""
+            if self.language.lower() == "hindi"
+            else ""
+        )
         prompt = f"""You are an expert commercial director creating a 20-second ad (4 shots × 5 seconds).
 
-PRODUCT: {product.product_type} | AUDIENCE: {product.target_audience} | FORMAT: {'9:16 Vertical (Mobile)' if product.ad_format == AdFormat.VERTICAL else '16:9 Horizontal (Desktop)'}
+PRODUCT: {product.product_type} | AUDIENCE: {product.target_audience} | FORMAT: {"9:16 Vertical (Mobile)" if product.ad_format == AdFormat.VERTICAL else "16:9 Horizontal (Desktop)"}
 BRAND MESSAGE: {product.brand_message}
 CHARACTER: {character.description}
 LANGUAGE: {self.language.upper()}
@@ -179,7 +187,7 @@ VISUAL DESCRIPTIONS (be precise, MUST be in ENGLISH):
 • Exact framing: close-up/medium/wide shot
 • Subject position: centered, left/right third
 • Lighting: soft/dramatic/studio/natural
-• Composition: {'vertical portrait framing, tight crops' if product.ad_format == AdFormat.VERTICAL else 'horizontal landscape, rule of thirds'}
+• Composition: {"vertical portrait framing, tight crops" if product.ad_format == AdFormat.VERTICAL else "horizontal landscape, rule of thirds"}
 • Keep under 20 words per description
 
 AUDIO DURATION REQUIREMENTS:
@@ -203,10 +211,7 @@ Return valid JSON only (no markdown):
 }}
 """
         try:
-            resp = self.client.models.generate_content(
-                model="gemini-2.5-pro", 
-                contents=prompt
-            )
+            resp = self.client.models.generate_content(model="gemini-2.5-pro", contents=prompt)
             # Clean up the response text to extract JSON
             response_text = resp.text.strip()
             # Handle potential markdown code blocks
@@ -218,52 +223,58 @@ Return valid JSON only (no markdown):
                 start = response_text.find("```") + 3
                 end = response_text.find("```", start)
                 response_text = response_text[start:end].strip()
-            
+
             data = json.loads(response_text)
-            
+
             # Map Gemini shot types to our enum values
             shot_type_mapping = {
                 "lip_sync": "lip_sync_avatar",
-                "product_narration": "product_narration", 
+                "product_narration": "product_narration",
                 "text_overlay": "text_overlay",
                 "avatar_interaction": "avatar_interaction",
-                "ugc_pip": "ugc_pip"
+                "ugc_pip": "ugc_pip",
             }
-            
+
             for s in data["shots"]:
                 s["shot_type"] = shot_type_mapping.get(s["shot_type"], s["shot_type"])
-                
+
         except (json.JSONDecodeError, Exception) as e:
             print(f"Error parsing storyboard response: {e}")
-        
+
         # Determine base aspect ratio based on ad format
         base_aspect_ratio = "9:16" if product.ad_format == AdFormat.VERTICAL else "16:9"
-        
+
         shots = [
             ShotConfig(
                 shot_type=ShotType(s["shot_type"]),
                 content=s["content"],
-                voice_settings={"tone": s.get("voice_tone", "neutral"), "voice_id": self._extract_voice_id(s.get("voice_id", "JBFqnCBsd6RMkjVDRZzb"))},
+                voice_settings={
+                    "tone": s.get("voice_tone", "neutral"),
+                    "voice_id": self._extract_voice_id(s.get("voice_id", "JBFqnCBsd6RMkjVDRZzb")),
+                },
                 visual_settings={"description": s.get("visual_description", "")},
                 aspect_ratio=base_aspect_ratio,
                 language=self.language,
             )
             for s in data["shots"]
         ]
-        
+
         # Enhance visual prompts with context and technical details
         try:
             from .prompt_coordinator import VisualPromptCoordinator
+
             prompt_coord = VisualPromptCoordinator()
             enhanced_prompts = prompt_coord.enhance_prompts(shots, product, character)
-            
+
             # Merge enhanced prompts into visual_settings
             for shot, enhanced in zip(shots, enhanced_prompts):
-                shot.visual_settings.update({
-                    "image_prompt": enhanced.get("image_prompt", shot.visual_settings.get("description", "")),
-                    "video_prompt": enhanced.get("video_prompt", "gentle camera movement"),
-                    "technical_notes": enhanced.get("technical_notes", "")
-                })
+                shot.visual_settings.update(
+                    {
+                        "image_prompt": enhanced.get("image_prompt", shot.visual_settings.get("description", "")),
+                        "video_prompt": enhanced.get("video_prompt", "gentle camera movement"),
+                        "technical_notes": enhanced.get("technical_notes", ""),
+                    }
+                )
                 print(f"Enhanced {shot.shot_type.value}: {enhanced.get('image_prompt', '')[:60]}...")
         except Exception as e:
             print(f"Warning: Could not enhance prompts: {e}")

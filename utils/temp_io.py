@@ -1,4 +1,7 @@
-import os, contextlib, tempfile
+import contextlib
+import os
+import tempfile
+
 
 @contextlib.contextmanager
 def temp_path(suffix=""):

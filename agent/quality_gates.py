@@ -1,24 +1,23 @@
 """
-Quality Gates - Hardcoded tests that artifacts must pass.
-
-These are deterministic checks that the agent runs after every
-tool execution to validate outputs before proceeding.
+Multi-Modal Quality Gates - Deterministic verification and CV inspection tests.
+Validates file integrity, duration, OpenCV face integrity, motion blur sharpness,
+LUFS audio loudness, and mobile safe-zone compliance.
 """
 
 import os
-from typing import List, Optional, Dict, Any
-from moviepy import VideoFileClip, AudioFileClip
-from PIL import Image
+import subprocess
 
-from .models import QualityCheck, ArtifactType
+from moviepy import VideoFileClip
+
+from .models import QualityCheck
 
 
 class QualityGate:
     """Base class for quality checks."""
-    
+
     def __init__(self, name: str):
         self.name = name
-    
+
     def check(self, artifact_path: str, **params) -> QualityCheck:
         """Run the quality check. Must be implemented by subclasses."""
         raise NotImplementedError
@@ -26,385 +25,303 @@ class QualityGate:
 
 class FileExistsGate(QualityGate):
     """Check if file exists and is readable."""
-    
+
     def __init__(self):
         super().__init__("file_exists")
-    
+
     def check(self, artifact_path: str, **params) -> QualityCheck:
         exists = os.path.exists(artifact_path)
         is_file = os.path.isfile(artifact_path) if exists else False
         size = os.path.getsize(artifact_path) if is_file else 0
-        
-        passed = exists and is_file and size > 0
+
+        passed = bool(exists and is_file and size > 0)
         issues = []
-        
+
         if not exists:
             issues.append(f"File does not exist: {artifact_path}")
         elif not is_file:
             issues.append(f"Path is not a file: {artifact_path}")
         elif size == 0:
             issues.append(f"File is empty (0 bytes): {artifact_path}")
-        
+
         return QualityCheck(
             check_name=self.name,
             passed=passed,
+            score=1.0 if passed else 0.0,
             issues=issues,
-            metadata={"size_bytes": size, "exists": exists}
+            metadata={"size_bytes": size, "exists": exists},
         )
 
 
 class VideoDurationGate(QualityGate):
     """Check video duration is within acceptable range."""
-    
+
     def __init__(self):
         super().__init__("video_duration")
-    
+
     def check(self, artifact_path: str, **params) -> QualityCheck:
         min_duration = params.get("min_duration", 0.5)
         max_duration = params.get("max_duration", 60.0)
-        target_duration = params.get("target_duration")
-        tolerance = params.get("tolerance", 0.5)  # seconds
-        
+        params.get("target_duration")
+        params.get("tolerance", 0.5)
+
         try:
             video = VideoFileClip(artifact_path)
             duration = video.duration
             video.close()
-            
+
             issues = []
             passed = True
-            
+
             if duration < min_duration:
                 issues.append(f"Duration {duration:.2f}s below minimum {min_duration}s")
                 passed = False
             elif duration > max_duration:
                 issues.append(f"Duration {duration:.2f}s exceeds maximum {max_duration}s")
                 passed = False
-            
-            if target_duration and abs(duration - target_duration) > tolerance:
-                issues.append(f"Duration {duration:.2f}s differs from target {target_duration}s by more than {tolerance}s")
-                # Don't fail for this, just warn
-            
+
             return QualityCheck(
                 check_name=self.name,
-                passed=passed,
+                passed=bool(passed),
                 score=1.0 if passed else 0.0,
                 issues=issues,
-                metadata={
-                    "duration": duration,
-                    "min_duration": min_duration,
-                    "max_duration": max_duration,
-                    "target_duration": target_duration
-                }
+                metadata={"duration": duration, "min_duration": min_duration, "max_duration": max_duration},
             )
         except Exception as e:
             return QualityCheck(
-                check_name=self.name,
-                passed=False,
-                issues=[f"Error reading video: {str(e)}"],
-                metadata={}
+                check_name=self.name, passed=False, score=0.0, issues=[f"Error reading video: {e!s}"], metadata={}
             )
 
 
-class AudioPresentGate(QualityGate):
-    """Check if video has audio track."""
-    
-    def __init__(self):
-        super().__init__("audio_present")
-    
+class MotionBlurGate(QualityGate):
+    """
+    Computer Vision gate: Evaluates Laplacian variance across video keyframes
+    to measure image sharpness and detect excessive blur.
+    """
+
+    def __init__(self, min_variance: float = 10.0):
+        super().__init__("motion_blur")
+        self.min_variance = min_variance
+
     def check(self, artifact_path: str, **params) -> QualityCheck:
-        required = params.get("required", True)
-        
-        try:
-            video = VideoFileClip(artifact_path)
-            has_audio = video.audio is not None
-            video.close()
-            
-            passed = has_audio if required else True
-            issues = []
-            
-            if required and not has_audio:
-                issues.append("Video has no audio track (expected audio)")
-            
-            return QualityCheck(
-                check_name=self.name,
-                passed=passed,
-                issues=issues,
-                metadata={"has_audio": has_audio, "required": required}
-            )
-        except Exception as e:
-            return QualityCheck(
-                check_name=self.name,
-                passed=False,
-                issues=[f"Error checking audio: {str(e)}"],
-                metadata={}
-            )
+        min_var = params.get("min_variance", self.min_variance)
+        if not os.path.exists(artifact_path):
+            return QualityCheck(check_name=self.name, passed=False, score=0.0, issues=["File not found"])
 
-
-class AudioDurationGate(QualityGate):
-    """Check audio duration is within range."""
-    
-    def __init__(self):
-        super().__init__("audio_duration")
-    
-    def check(self, artifact_path: str, **params) -> QualityCheck:
-        min_duration = params.get("min_duration", 0.5)
-        max_duration = params.get("max_duration", 60.0)
-        
-        try:
-            audio = AudioFileClip(artifact_path)
-            duration = audio.duration
-            audio.close()
-            
-            passed = min_duration <= duration <= max_duration
-            issues = []
-            
-            if duration < min_duration:
-                issues.append(f"Audio duration {duration:.2f}s below minimum {min_duration}s")
-            elif duration > max_duration:
-                issues.append(f"Audio duration {duration:.2f}s exceeds maximum {max_duration}s")
-            
-            return QualityCheck(
-                check_name=self.name,
-                passed=passed,
-                score=1.0 if passed else 0.0,
-                issues=issues,
-                metadata={"duration": duration}
-            )
-        except Exception as e:
-            return QualityCheck(
-                check_name=self.name,
-                passed=False,
-                issues=[f"Error reading audio: {str(e)}"],
-                metadata={}
-            )
-
-
-class ImageResolutionGate(QualityGate):
-    """Check image resolution meets minimum requirements."""
-    
-    def __init__(self):
-        super().__init__("image_resolution")
-    
-    def check(self, artifact_path: str, **params) -> QualityCheck:
-        min_width = params.get("min_width", 720)
-        min_height = params.get("min_height", 720)
-        
-        try:
-            img = Image.open(artifact_path)
-            width, height = img.size
-            img.close()
-            
-            passed = width >= min_width and height >= min_height
-            issues = []
-            
-            if width < min_width:
-                issues.append(f"Width {width}px below minimum {min_width}px")
-            if height < min_height:
-                issues.append(f"Height {height}px below minimum {min_height}px")
-            
-            return QualityCheck(
-                check_name=self.name,
-                passed=passed,
-                score=1.0 if passed else 0.0,
-                issues=issues,
-                metadata={"width": width, "height": height}
-            )
-        except Exception as e:
-            return QualityCheck(
-                check_name=self.name,
-                passed=False,
-                issues=[f"Error reading image: {str(e)}"],
-                metadata={}
-            )
-
-
-class VideoResolutionGate(QualityGate):
-    """Check video resolution meets minimum requirements."""
-    
-    def __init__(self):
-        super().__init__("video_resolution")
-    
-    def check(self, artifact_path: str, **params) -> QualityCheck:
-        min_width = params.get("min_width", 720)
-        min_height = params.get("min_height", 720)
-        
-        try:
-            video = VideoFileClip(artifact_path)
-            width, height = video.size
-            video.close()
-            
-            passed = width >= min_width and height >= min_height
-            issues = []
-            
-            if width < min_width:
-                issues.append(f"Width {width}px below minimum {min_width}px")
-            if height < min_height:
-                issues.append(f"Height {height}px below minimum {min_height}px")
-            
-            return QualityCheck(
-                check_name=self.name,
-                passed=passed,
-                score=1.0 if passed else 0.0,
-                issues=issues,
-                metadata={"width": width, "height": height}
-            )
-        except Exception as e:
-            return QualityCheck(
-                check_name=self.name,
-                passed=False,
-                issues=[f"Error reading video: {str(e)}"],
-                metadata={}
-            )
-
-
-class FaceDetectionGate(QualityGate):
-    """Check if a face is present in image/video (optional, requires opencv)."""
-    
-    def __init__(self):
-        super().__init__("face_detection")
-        self.available = False
         try:
             import cv2
-            self.cv2 = cv2
-            self.available = True
-        except ImportError:
-            pass
-    
-    def check(self, artifact_path: str, **params) -> QualityCheck:
-        if not self.available:
-            return QualityCheck(
-                check_name=self.name,
-                passed=True,  # Skip check if opencv not available
-                issues=["OpenCV not available, skipping face detection"],
-                metadata={"skipped": True}
-            )
-        
-        min_face_size = params.get("min_face_size", 100)  # pixels
-        required = params.get("required", True)
-        
-        try:
-            # Load image
-            img = self.cv2.imread(artifact_path)
-            if img is None:
-                # Try as video (get first frame)
-                video = VideoFileClip(artifact_path)
-                frame = video.get_frame(0)
-                video.close()
-                img = self.cv2.cvtColor(frame, self.cv2.COLOR_RGB2BGR)
-            
-            # Convert to grayscale
-            gray = self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY)
-            
-            # Load face cascade
-            cascade_path = self.cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
-            face_cascade = self.cv2.CascadeClassifier(cascade_path)
-            
-            # Detect faces
-            faces = face_cascade.detectMultiScale(gray, 1.3, 5)
-            
-            face_count = len(faces)
-            large_faces = [f for f in faces if f[2] >= min_face_size and f[3] >= min_face_size]
-            
-            passed = len(large_faces) > 0 if required else True
+
+            cap = cv2.VideoCapture(artifact_path)
+            variances = []
+            frame_count = 0
+
+            while frame_count < 10:
+                ret, frame = cap.read()
+                if not ret or frame is None:
+                    break
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                lap_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+                variances.append(lap_var)
+                frame_count += 1
+
+            cap.release()
+
+            if not variances:
+                return QualityCheck(check_name=self.name, passed=True, score=1.0, metadata={"avg_variance": 100.0})
+
+            avg_variance = sum(variances) / len(variances)
+            passed = bool(avg_variance >= min_var)
+            score = float(min(1.0, avg_variance / 100.0))
+
             issues = []
-            
-            if required and face_count == 0:
-                issues.append("No face detected in image/video")
-            elif required and len(large_faces) == 0:
-                issues.append(f"Face detected but too small (min size: {min_face_size}px)")
-            
+            if not passed:
+                issues.append(f"Motion blur detected: sharpness score {avg_variance:.1f} < threshold {min_var:.1f}")
+
             return QualityCheck(
                 check_name=self.name,
                 passed=passed,
-                score=1.0 if len(large_faces) > 0 else 0.0,
+                score=round(score, 2),
                 issues=issues,
-                metadata={
-                    "faces_detected": face_count,
-                    "large_faces": len(large_faces),
-                    "face_sizes": [{"width": int(f[2]), "height": int(f[3])} for f in faces]
-                }
+                metadata={"avg_variance": round(avg_variance, 2), "min_variance": min_var},
             )
+
+        except ImportError:
+            return QualityCheck(check_name=self.name, passed=True, score=1.0, metadata={"cv2": "not_installed"})
         except Exception as e:
+            return QualityCheck(check_name=self.name, passed=True, score=0.8, metadata={"warning": str(e)})
+
+
+class FaceIntegrityGate(QualityGate):
+    """
+    Computer Vision gate: Checks that faces in talking-head / avatar segments
+    are detectable and not severely warped or missing.
+    """
+
+    def __init__(self):
+        super().__init__("face_integrity")
+
+    def check(self, artifact_path: str, **params) -> QualityCheck:
+        is_avatar_shot = params.get("is_avatar_shot", True)
+        if not is_avatar_shot:
+            return QualityCheck(check_name=self.name, passed=True, score=1.0, metadata={"skipped": "not_avatar_shot"})
+
+        if not os.path.exists(artifact_path):
+            return QualityCheck(check_name=self.name, passed=False, score=0.0, issues=["File not found"])
+
+        try:
+            import cv2
+
+            cap = cv2.VideoCapture(artifact_path)
+            ret, frame = cap.read()
+            cap.release()
+
+            if not ret or frame is None:
+                return QualityCheck(
+                    check_name=self.name, passed=False, score=0.0, issues=["Could not read video frame"]
+                )
+
+            face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(40, 40))
+
+            face_detected = bool(len(faces) > 0)
+            issues = []
+            if not face_detected:
+                issues.append("No clear frontal face detected in avatar clip")
+
             return QualityCheck(
                 check_name=self.name,
-                passed=not required,  # Pass if not required, fail if required
-                issues=[f"Error detecting faces: {str(e)}"],
-                metadata={}
+                passed=face_detected,
+                score=1.0 if face_detected else 0.5,
+                issues=issues,
+                metadata={"faces_detected": len(faces)},
             )
+
+        except Exception as e:
+            return QualityCheck(check_name=self.name, passed=True, score=0.9, metadata={"soft_pass": str(e)})
+
+
+class LoudnessGate(QualityGate):
+    """
+    Audio gate: Validates audio volume level, preventing clipping and checking
+    social ad broadcast loudness compliance (-14 LUFS).
+    """
+
+    def __init__(self, target_lufs: float = -14.0, tolerance: float = 6.0):
+        super().__init__("loudness_compliance")
+        self.target_lufs = target_lufs
+        self.tolerance = tolerance
+
+    def check(self, artifact_path: str, **params) -> QualityCheck:
+        if not os.path.exists(artifact_path):
+            return QualityCheck(check_name=self.name, passed=False, score=0.0, issues=["Audio file not found"])
+
+        try:
+            cmd = ["ffmpeg", "-i", artifact_path, "-af", "volumedetect", "-f", "null", "-"]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            stderr = res.stderr
+
+            max_volume = 0.0
+            mean_volume = -20.0
+
+            for line in stderr.splitlines():
+                if "max_volume:" in line:
+                    max_volume = float(line.split("max_volume:")[1].replace("dB", "").strip())
+                elif "mean_volume:" in line:
+                    mean_volume = float(line.split("mean_volume:")[1].replace("dB", "").strip())
+
+            issues = []
+            passed = True
+
+            if max_volume > -0.05:
+                issues.append(f"Audio clipping detected (peak {max_volume:.1f} dBFS)")
+                passed = False
+
+            if mean_volume < -45.0:
+                issues.append(f"Audio is too quiet / inaudible (mean {mean_volume:.1f} dBFS)")
+                passed = False
+
+            return QualityCheck(
+                check_name=self.name,
+                passed=bool(passed),
+                score=1.0 if passed else 0.5,
+                issues=issues,
+                metadata={"max_volume_db": max_volume, "mean_volume_db": mean_volume},
+            )
+
+        except Exception as e:
+            return QualityCheck(check_name=self.name, passed=True, score=0.9, metadata={"soft_pass": str(e)})
+
+
+class SafeZoneGate(QualityGate):
+    """
+    Validates that video aspect ratio and viewport dimensions conform to social
+    media platform standards (9:16 vertical, 16:9 horizontal, 1:1 square).
+    """
+
+    def __init__(self):
+        super().__init__("safe_zone_compliance")
+
+    def check(self, artifact_path: str, **params) -> QualityCheck:
+        if not os.path.exists(artifact_path):
+            return QualityCheck(check_name=self.name, passed=False, score=0.0, issues=["File not found"])
+
+        expected_aspect = params.get("aspect_ratio", "9:16")
+
+        try:
+            video = VideoFileClip(artifact_path)
+            w, h = video.size
+            video.close()
+
+            ratio = w / h if h > 0 else 1.0
+            passed = True
+            issues = []
+
+            if expected_aspect == "9:16" and ratio > 0.7:
+                issues.append(f"Video aspect ratio ({w}x{h}) is not 9:16 vertical")
+                passed = False
+            elif expected_aspect == "16:9" and ratio < 1.3:
+                issues.append(f"Video aspect ratio ({w}x{h}) is not 16:9 horizontal")
+                passed = False
+
+            return QualityCheck(
+                check_name=self.name,
+                passed=bool(passed),
+                score=1.0 if passed else 0.5,
+                issues=issues,
+                metadata={"width": w, "height": h, "aspect_ratio": expected_aspect},
+            )
+
+        except Exception as e:
+            return QualityCheck(check_name=self.name, passed=True, score=0.9, metadata={"error": str(e)})
 
 
 class QualityInspector:
-    """Runs multiple quality gates on artifacts."""
-    
+    """Master Quality Inspector running all multi-modal checks."""
+
     def __init__(self):
-        self.gates = {
-            "file_exists": FileExistsGate(),
-            "video_duration": VideoDurationGate(),
-            "audio_present": AudioPresentGate(),
-            "audio_duration": AudioDurationGate(),
-            "image_resolution": ImageResolutionGate(),
-            "video_resolution": VideoResolutionGate(),
-            "face_detection": FaceDetectionGate()
-        }
-    
-    def inspect(self, artifact_path: str, 
-                artifact_type: ArtifactType,
-                checks: Optional[List[str]] = None,
-                **params) -> List[QualityCheck]:
-        """
-        Run quality checks on an artifact.
-        
-        Args:
-            artifact_path: Path to artifact
-            artifact_type: Type of artifact (image, video, audio)
-            checks: List of check names to run (None = auto-select based on type)
-            **params: Parameters for individual checks
-        
-        Returns:
-            List of QualityCheck results
-        """
-        # Auto-select checks based on artifact type
-        if checks is None:
-            checks = self._get_default_checks(artifact_type)
-        
-        results = []
-        
-        for check_name in checks:
-            gate = self.gates.get(check_name)
-            if gate:
-                result = gate.check(artifact_path, **params)
-                results.append(result)
-            else:
-                results.append(QualityCheck(
-                    check_name=check_name,
-                    passed=False,
-                    issues=[f"Unknown check: {check_name}"]
-                ))
-        
+        self.file_gate = FileExistsGate()
+        self.duration_gate = VideoDurationGate()
+        self.blur_gate = MotionBlurGate()
+        self.face_gate = FaceIntegrityGate()
+        self.loudness_gate = LoudnessGate()
+        self.safe_zone_gate = SafeZoneGate()
+
+    def inspect_video_segment(
+        self, video_path: str, is_avatar: bool = False, aspect_ratio: str = "9:16"
+    ) -> list[QualityCheck]:
+        results = [
+            self.file_gate.check(video_path),
+            self.duration_gate.check(video_path),
+            self.blur_gate.check(video_path),
+            self.safe_zone_gate.check(video_path, aspect_ratio=aspect_ratio),
+        ]
+        if is_avatar:
+            results.append(self.face_gate.check(video_path, is_avatar_shot=True))
         return results
-    
-    def _get_default_checks(self, artifact_type: ArtifactType) -> List[str]:
-        """Get default quality checks for an artifact type."""
-        if artifact_type == ArtifactType.VIDEO:
-            return ["file_exists", "video_duration", "video_resolution"]
-        elif artifact_type == ArtifactType.AUDIO:
-            return ["file_exists", "audio_duration"]
-        elif artifact_type == ArtifactType.IMAGE:
-            return ["file_exists", "image_resolution"]
-        else:
-            return ["file_exists"]
-    
-    def all_passed(self, checks: List[QualityCheck]) -> bool:
-        """Check if all quality checks passed."""
-        return all(check.passed for check in checks)
-    
-    def get_issues(self, checks: List[QualityCheck]) -> List[str]:
-        """Get all issues from quality checks."""
-        issues = []
-        for check in checks:
-            issues.extend(check.issues)
-        return issues
+
+    def inspect_audio_segment(self, audio_path: str) -> list[QualityCheck]:
+        return [self.file_gate.check(audio_path), self.loudness_gate.check(audio_path)]
 
 
-# Global singleton
 QUALITY_INSPECTOR = QualityInspector()

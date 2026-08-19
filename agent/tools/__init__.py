@@ -1,5 +1,5 @@
 """Agent tools - standardized wrappers around external services."""
 
-from .registry import ToolRegistry, TOOL_REGISTRY
+from .registry import TOOL_REGISTRY, ToolRegistry
 
-__all__ = ["ToolRegistry", "TOOL_REGISTRY"]
+__all__ = ["TOOL_REGISTRY", "ToolRegistry"]
